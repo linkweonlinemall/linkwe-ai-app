@@ -1,0 +1,28 @@
+.lesson {
+  background: linear-gradient(135deg, #fff3e8 0%, #fffaf5 74%, #fff4e9 100%);
+  border: 1px solid #f4d6c5;
+  border-radius: 1.35rem;
+  color: #24201c;
+  display: grid;
+  gap: 1rem;
+  margin-block-end: 1rem;
+  padding: clamp(1rem, 3vw, 1.65rem);
+}
+.lead { display: flex; gap: .75rem; justify-content: space-between; align-items: center; }
+.lead h3 { font-size: clamp(1.55rem, 4vw, 2.1rem); line-height: 1.12; margin: .25rem 0 .45rem; }
+.lead p, .transcript p, .media p, .confirm p { line-height: 1.48; margin: 0; }
+.eyebrow { font-size: .75rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #903402; }
+.rex { border-radius: .9rem; flex: 0 0 auto; width: clamp(70px, 13vw, 120px); height: auto; object-fit: contain; }
+.steps { display: grid; gap: .55rem; padding-inline-start: 1.3rem; list-style-type: decimal; margin: 0; line-height: 1.48; }
+.steps li::marker { color: #903402; font-weight: 750; }
+.media { display: grid; gap: .45rem; }
+.audio { width: min(100%, 24rem); }
+.transcript summary { color: #903402; cursor: pointer; font-weight: 750; }
+.transcript p { margin-block-start: .4rem; max-width: 68ch; }
+.primary, .secondary { border: 1px solid transparent; border-radius: .7rem; cursor: pointer; font-weight: 750; min-height: 44px; padding: .55rem 1rem; }
+.primary { background: #b83a09; color: #fff; display: inline-flex; align-items: center; gap: .55rem; justify-self: start; }
+.primary:hover { background: #9d3107; }
+.secondary { border-color: #b83a09; color: #903402; background: #fff; }
+.primary:focus-visible, .secondary:focus-visible, .transcript summary:focus-visible, .audio:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 3px; }
+.confirm { display: grid; gap: .5rem; }
+.confirm > div { display: flex; flex-wrap: wrap; gap: .5rem; }

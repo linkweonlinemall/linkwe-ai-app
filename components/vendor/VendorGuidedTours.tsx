@@ -221,8 +221,14 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     if (oldTabIndex === null && focus === element) focus.addEventListener("blur", () => focus.removeAttribute("tabindex"), { once: true });
   }
 
+  function openWorkspace(destination: string) {
+    setNavigation(false);
+    setLibrary(false);
+    router.push(destination);
+  }
+
   return <>
-    {library && <TutorialLibrary onClose={() => setLibrary(false)} onStart={start} progress={progress} storageAvailable={storageAvailable}/>}
+    {library && <TutorialLibrary onClose={() => setLibrary(false)} onStart={start} progress={progress} storageAvailable={storageAvailable} currentPath={pathname} currentType={params.get("type")} onOpenProduct={openWorkspace}/>}
     {active && definition && step && portal && !library && createPortal(<aside ref={panel} className={`${s.coach} ${active.minimized ? s.compact : ""} ${inDialog ? s.inDialog : ""}`} aria-label={`${definition.label} guided lesson`} onKeyDown={event => { if (event.key === "Escape" && !inDialog) { event.preventDefault(); pause(); } }}>
       <header className={s.header}><span><Compass size={18}/> LINKWE · LEARN BY DOING</span><button type="button" onClick={pause} aria-label="Pause and close lesson"><X size={20}/></button></header>
       {active.minimized ? <button ref={resumeButton} type="button" className={s.resume} onClick={() => persist({ ...active, minimized: false })}><span><small>STEP {index + 1} OF {definition.steps.length}</small><strong>{step.title}</strong></span><span>Guide <BookOpen size={18}/></span></button> : <>
@@ -238,7 +244,7 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
                 <p className={s.missing}>{sameDestination || step.within && pathname.startsWith(step.within) ? step.fallback : `This step is in ${step.where}. Open the matching workspace when you are ready.`}</p>
                 {!sameDestination && !found && !(step.within && pathname.startsWith(step.within)) && <button type="button" className={s.primary} onClick={() => setNavigation(true)}>Open {step.route ? step.where : definition.workspace}<ArrowRight size={16}/></button>}
               </>}
-              {navigation && <div className={s.navigation} role="group" aria-label="Leave this workspace"><p>Save any unfinished form first. Opening this destination can discard unsaved entries. Your lesson position will stay.</p><code>{destination}</code><div><button type="button" onClick={() => { setNavigation(false); router.push(destination); }}>Open workspace</button><button type="button" onClick={() => setNavigation(false)}>Stay here</button></div></div>}
+              {navigation && <div className={s.navigation} role="group" aria-label="Leave this workspace"><p>Save any unfinished form first. Opening this destination can discard unsaved entries. Your lesson position will stay.</p><code>{destination}</code><div><button type="button" onClick={() => openWorkspace(destination)}>Open workspace</button><button type="button" onClick={() => setNavigation(false)}>Stay here</button></div></div>}
             </div>
             <div className={s.check}><Check size={17}/><p><strong>Check before moving on</strong>{step.check}</p></div>
             <details className={s.details}><summary>Before you start & plan access</summary><p>{definition.prepare}</p><p>{definition.access}</p></details>
