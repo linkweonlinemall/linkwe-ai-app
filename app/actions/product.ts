@@ -2,12 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { Prisma, type ProductCondition, type WeightUnit, type LicenceType } from "@prisma/client";
+import { Prisma, type Product, type ProductCondition, type WeightUnit, type LicenceType } from "@prisma/client";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { checkProductCap } from "@/lib/finance/product-cap";
 import { uploadFile } from "@/lib/uploads/upload";
 import { parseCheckoutFields } from "@/lib/checkout/custom-fields";
+import {
+  guidedPhotoError,
+  guidedValuesFromForm,
+  validateGuidedProduct,
+  type GuidedDraftResult,
+  type GuidedDraftSummary,
+  type GuidedProductDraft,
+} from "@/lib/vendor/guided-product-draft";
 
 const PRODUCTS_PATH = "/dashboard/vendor/products";
 
@@ -85,10 +93,9 @@ function validatePhysicalProductFields(data: {
   return Object.keys(errors).length ? errors : null;
 }
 
-export async function createProduct(
-  _prev: unknown,
+async function createProductRecord(
   formData: FormData,
-): Promise<{ ok: false; errors: ProductFieldErrors } | void> {
+): Promise<{ ok: true; product: Product } | { ok: false; errors: ProductFieldErrors }> {
   const session = await getSession();
   if (!session || session.role !== "VENDOR") {
     redirect("/");
@@ -261,8 +268,10 @@ export async function createProduct(
     checkoutFields: checkoutFields.length > 0 ? checkoutFields : Prisma.DbNull,
   };
 
+  let createdProduct: Product;
   try {
     const product = await prisma.product.create({ data });
+    createdProduct = product;
 
     const hasVariants = formData.get("hasVariants") === "true";
     const variantsJson = formData.get("variantsJson") as string;
@@ -307,6 +316,12 @@ export async function createProduct(
 
   revalidatePath(PRODUCTS_PATH);
   revalidatePath("/dashboard/vendor/creation");
+  return { ok: true, product: createdProduct };
+}
+
+export async function createProduct(_prev: unknown, formData: FormData): Promise<{ ok: false; errors: ProductFieldErrors } | void> {
+  const result = await createProductRecord(formData);
+  if (!result.ok) return result;
   redirect(`/dashboard/vendor/creation?type=product&saved=1`);
 }
 
@@ -558,4 +573,149 @@ export async function toggleProductPublished(formData: FormData): Promise<void> 
   });
 
   revalidatePath(PRODUCTS_PATH);
+}
+
+const guidedDraftSelect = {
+  id: true, updatedAt: true, name: true, description: true, category: true,
+  condition: true, price: true, stock: true, allowDelivery: true, allowPickup: true,
+  weight: true, weightUnit: true, length: true, width: true, height: true,
+  returnPolicy: true, images: true,
+} satisfies Prisma.ProductSelect;
+
+const guidedDraftState = {
+  isPublished: false, isArchived: false, isService: false, isDigital: false,
+  hasVariants: false, isBookable: false,
+} satisfies Prisma.ProductWhereInput;
+
+type GuidedDraftRow = Prisma.ProductGetPayload<{ select: typeof guidedDraftSelect }>;
+
+function toGuidedDraft(row: GuidedDraftRow): GuidedProductDraft {
+  const asText = (value: number | null) => value === null ? "" : String(value);
+  return {
+    id: row.id, revision: row.updatedAt.toISOString(), images: row.images,
+    values: {
+      name: row.name, description: row.description ?? "", category: row.category ?? "",
+      condition: row.condition ?? "", price: String(row.price), stock: asText(row.stock),
+      allowDelivery: row.allowDelivery, allowPickup: row.allowPickup, weight: asText(row.weight),
+      weightUnit: row.weightUnit ?? "", length: asText(row.length), width: asText(row.width),
+      height: asText(row.height), returnPolicy: row.returnPolicy ?? "",
+    },
+  };
+}
+
+const draftDenied = "This draft is no longer available in the lesson.";
+const draftStale = "This draft changed elsewhere. Reopen the saved draft before making more changes.";
+
+async function storeForGuidedDraft() {
+  const session = await getSession();
+  if (!session || session.role !== "VENDOR") return null;
+  const store = await prisma.store.findUnique({
+    where: { ownerId: session.userId }, select: { id: true },
+  });
+  return store?.id ?? null;
+}
+
+function guidedDraftFailed(message: string): GuidedDraftResult {
+  return { ok: false, errors: { _general: message } };
+}
+
+export async function listGuidedProductDrafts(): Promise<{ drafts: GuidedDraftSummary[] } | { error: string }> {
+  try {
+    const storeId = await storeForGuidedDraft();
+    if (!storeId) return { error: "An active vendor session is required." };
+    const rows = await prisma.product.findMany({
+      where: { storeId, ...guidedDraftState }, orderBy: { updatedAt: "desc" }, take: 20,
+      select: { id: true, name: true, updatedAt: true },
+    });
+    return { drafts: rows.map(row => ({ id: row.id, name: row.name, revision: row.updatedAt.toISOString() })) };
+  } catch {
+    return { error: "Saved drafts could not load. Try again." };
+  }
+}
+
+export async function readGuidedProductDraft(id: string): Promise<GuidedDraftResult> {
+  try {
+    if (typeof id !== "string" || id.length === 0 || id.length > 128) return guidedDraftFailed(draftDenied);
+    const storeId = await storeForGuidedDraft();
+    if (!storeId) return guidedDraftFailed(draftDenied);
+    const row = await prisma.product.findFirst({
+      where: { id, storeId, ...guidedDraftState }, select: guidedDraftSelect,
+    });
+    return row ? { ok: true, draft: toGuidedDraft(row) } : guidedDraftFailed(draftDenied);
+  } catch {
+    return guidedDraftFailed("This draft could not be loaded. Try again.");
+  }
+}
+
+export async function saveGuidedProductDraft(
+  draftId: string | null, revision: string | null, form: FormData,
+): Promise<GuidedDraftResult> {
+  try {
+    const storeId = await storeForGuidedDraft();
+    if (!storeId) return guidedDraftFailed("An active vendor session is required.");
+    if (!(form instanceof FormData)) return guidedDraftFailed("Enter product details before saving.");
+    if (draftId !== null && (typeof draftId !== "string" || draftId.length === 0 || draftId.length > 128)) {
+      return guidedDraftFailed(draftDenied);
+    }
+
+    const values = guidedValuesFromForm(form);
+    const errors = validateGuidedProduct(values);
+    if (Object.keys(errors).length) return { ok: false, errors };
+    const photos = form.getAll("images").filter((file): file is File => file instanceof File && file.size > 0);
+
+    if (draftId === null) {
+      const mediaError = guidedPhotoError(photos, 0);
+      if (mediaError) return { ok: false, errors: { images: mediaError } };
+      // Whitelist tutorial fields. A client cannot request Publish, change the owner,
+      // pick another product type or replay advanced editor controls in this lesson.
+      const exact = new FormData();
+      for (const [key, value] of Object.entries(values)) exact.set(key, String(value));
+      exact.set("slug", sanitizeSlug(values.name) || "product");
+      exact.set("allowPickup", values.allowPickup ? "on" : "");
+      exact.set("intent", "draft");
+      for (const photo of photos) exact.append("images", photo);
+      const result = await createProductRecord(exact);
+      if (!result.ok) return result;
+      return { ok: true, draft: toGuidedDraft(result.product) };
+    }
+
+    const previous = await prisma.product.findFirst({
+      where: { id: draftId, storeId, ...guidedDraftState }, select: guidedDraftSelect,
+    });
+    if (!previous) return guidedDraftFailed(draftDenied);
+    if (revision !== previous.updatedAt.toISOString()) return guidedDraftFailed(draftStale);
+
+    const mediaError = guidedPhotoError(photos, previous.images.length);
+    if (mediaError) return { ok: false, errors: { images: mediaError } };
+    let newImages: string[];
+    try {
+      newImages = await Promise.all(photos.map(photo => uploadFile(photo, "products")));
+    } catch {
+      return { ok: false, errors: { images: "One or more photos could not upload. Try again." } };
+    }
+    const condition = values.condition as ProductCondition;
+    const weightUnit: WeightUnit | null = values.allowDelivery && (values.weightUnit === "KG" || values.weightUnit === "LB") ? values.weightUnit : null;
+    const parcelNumber = (text: string) => values.allowDelivery ? optionalFloat(text) : null;
+
+    // Preserve advanced editor fields and verify draft state atomically. The
+    // tutorial cannot blank fields it does not display or edit a live product.
+    const saved = await prisma.product.updateMany({
+      where: { id: draftId, storeId, ...guidedDraftState, updatedAt: previous.updatedAt },
+      data: {
+        name: values.name, description: values.description || null, category: values.category || null,
+        condition, price: Number(values.price), stock: optionalInt(values.stock),
+        allowPickup: values.allowPickup, allowDelivery: values.allowDelivery,
+        weight: parcelNumber(values.weight), weightUnit, length: parcelNumber(values.length),
+        width: parcelNumber(values.width), height: parcelNumber(values.height),
+        returnPolicy: values.returnPolicy || null,
+        ...(newImages.length ? { images: [...previous.images, ...newImages] } : {}),
+      },
+    });
+    if (!saved.count) return guidedDraftFailed(draftStale);
+    revalidatePath(PRODUCTS_PATH);
+    revalidatePath("/dashboard/vendor/creation");
+    return readGuidedProductDraft(draftId);
+  } catch {
+    return guidedDraftFailed("Could not save this draft. Your entries are still in the lesson.");
+  }
 }

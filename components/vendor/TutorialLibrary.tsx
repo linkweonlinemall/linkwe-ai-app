@@ -10,6 +10,7 @@ import { matchingTutorials } from "@/lib/vendor/tutorial-navigation";
 import { type TutorialProgress } from "@/lib/vendor/tutorial-progress";
 import { animateTutorialElement, cancelTutorialMotion, tutorialMotion } from "@/lib/vendor/tutorial-motion";
 import AddProductStarterLesson from "./AddProductStarterLesson";
+import GuidedProductForm from "./GuidedProductForm";
 import s from "./tutorial-course.module.css";
 
 const course = [
@@ -21,30 +22,32 @@ const course = [
   { name: "shipping", title: "Offer delivery or pickup", description: "Get your shipping and handover details ready.", Icon: Truck, tone: "rose" },
 ] as const satisfies ReadonlyArray<{name: "add-product" | TutorialName; title: string; description: string; Icon: typeof Store; tone: string}>;
 
-type Screen = "home" | "product" | "browse";
+type Screen = "home" | "product" | "guided-product" | "browse";
 type Props = {
   onClose: () => void;
   onStart: (name: TutorialName, resume?: boolean) => void;
   progress: TutorialProgress;
   storageAvailable: boolean;
-  currentPath: string;
-  currentType: string | null;
-  onOpenProduct: (destination: string) => void;
 };
 
 export default function TutorialLibrary({
-  onClose, onStart, progress, storageAvailable, currentPath, currentType, onOpenProduct,
+  onClose, onStart, progress, storageAvailable,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const screenHeading = useRef<HTMLHeadingElement>(null);
   const productCard = useRef<HTMLButtonElement>(null);
   const browseLink = useRef<HTMLButtonElement>(null);
-  const returnFocus = useRef<"home" | "product" | "browse">("home");
+  const returnFocus = useRef<Screen>("home");
   const closing = useRef(false);
+  const leaveAction = useRef<(() => void) | null>(null);
+  const stayButton = useRef<HTMLButtonElement>(null);
   const screenId = useId();
   const [screen, setScreen] = useState<Screen>("home");
   const [query, setQuery] = useState("");
+  const [openDrafts, setOpenDrafts] = useState(false);
+  const [guideState, setGuideState] = useState({ dirty: false, busy: false });
+  const [confirmExit, setConfirmExit] = useState(false);
   const [category, setCategory] = useState("All lessons");
   const [browseView, setBrowseView] = useState<"all" | "paths">("all");
 
@@ -78,6 +81,8 @@ export default function TutorialLibrary({
     returnFocus.current = screen;
   }, [screen]);
 
+  useEffect(() => { if (confirmExit) stayButton.current?.focus(); }, [confirmExit]);
+
   const completed = Object.values(progress).filter(entry => entry?.complete).length;
   const total = Object.keys(tutorialCatalog).length;
   const resume = (Object.entries(progress) as [TutorialName, NonNullable<TutorialProgress[TutorialName]>][])
@@ -98,6 +103,20 @@ export default function TutorialLibrary({
     if (animation) void animation.finished.then(after, () => {});
     else after();
   }
+  function guardExit(after: () => void) {
+    if (screen !== "guided-product") { after(); return; }
+    if (guideState.busy) return;
+    if (!guideState.dirty) { after(); return; }
+    leaveAction.current = after;
+    setConfirmExit(true);
+  }
+
+  function openGuide(startAtDrafts: boolean) {
+    setOpenDrafts(startAtDrafts);
+    setGuideState({ dirty: false, busy: false });
+    setScreen("guided-product");
+  }
+
   function choose(name: TutorialName) { leave(() => onStart(name, Boolean(progress[name]))); }
 
   function statusOf(name: TutorialName) {
@@ -123,12 +142,12 @@ export default function TutorialLibrary({
 
   return (
     <dialog ref={dialog} className={s.dialog} aria-labelledby={screenId}
-      onCancel={event => { event.preventDefault(); leave(); }}
-      onClick={event => { if (event.target === event.currentTarget) leave(); }}>
+      onCancel={event => { event.preventDefault(); guardExit(() => leave()); }}
+      onClick={event => { if (event.target === event.currentTarget) guardExit(() => leave()); }}>
       <div className={s.frame}>
-        <header className={s.rail}>
+        <header className={screen === "guided-product" ? `${s.rail} ${s.guidedRail}` : s.rail}>
           <div className={s.brand}><span><BookOpen size={16} aria-hidden="true"/></span> LINKWE ACADEMY</div>
-          <button ref={first} type="button" className={s.iconButton} onClick={() => leave()} aria-label="Close tutorials"><X size={21} aria-hidden="true"/></button>
+          <button ref={first} type="button" className={s.iconButton} disabled={screen === "guided-product" && guideState.busy} onClick={() => guardExit(() => leave())} aria-label="Close tutorials"><X size={21} aria-hidden="true"/></button>
         </header>
 
         {screen === "home" ? <>
@@ -178,11 +197,29 @@ export default function TutorialLibrary({
             </ol>
           </section>
         </> : <section className={s.detail}>
-          <button className={s.textButton} type="button" onClick={() => setScreen("home")}><ArrowLeft size={16} aria-hidden="true"/> Back to course</button>
+          <button className={s.textButton} type="button"
+            disabled={screen === "guided-product" && guideState.busy}
+            onClick={() => guardExit(() => setScreen(screen === "guided-product" ? "product" : "home"))}>
+            <ArrowLeft size={16} aria-hidden="true"/> {screen === "guided-product" ? "Back to lesson" : "Back to course"}
+          </button>
+          {confirmExit && <div className={s.exitNotice} role="group" aria-label="Leave unsaved product">
+            <p>You have unsaved changes. Leaving now won’t save them.</p>
+            <div>
+              <button type="button" ref={stayButton} onClick={() => { setConfirmExit(false); leaveAction.current = null; }}>Keep editing</button>
+              <button type="button" onClick={() => {
+                const after = leaveAction.current;
+                leaveAction.current = null;
+                setConfirmExit(false);
+                after?.();
+              }}>Discard unsaved changes</button>
+            </div>
+          </div>}
           {screen === "product" ? <>
             <h2 id={screenId} className={s.srOnly} ref={screenHeading} tabIndex={-1}>Add a product</h2>
-            <AddProductStarterLesson currentPath={currentPath} currentType={currentType}
-              onContinue={() => leave()} onNavigate={destination => leave(() => onOpenProduct(destination))}/>
+            <AddProductStarterLesson onStartForm={() => openGuide(false)} onOpenDrafts={() => openGuide(true)}/>
+          </> : screen === "guided-product" ? <>
+            <h2 id={screenId} className={s.srOnly} tabIndex={-1}>Guided product draft</h2>
+            <GuidedProductForm startAtDrafts={openDrafts} onStateChange={setGuideState}/>
           </> : <>
             <h2 id={screenId} ref={screenHeading} tabIndex={-1}>All tutorials</h2>
             <label className={s.search}>

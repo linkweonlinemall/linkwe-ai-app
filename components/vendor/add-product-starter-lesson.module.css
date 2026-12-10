@@ -26,3 +26,4 @@
 .primary:focus-visible, .secondary:focus-visible, .transcript summary:focus-visible, .audio:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 3px; }
 .confirm { display: grid; gap: .5rem; }
 .confirm > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.guideActions { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }

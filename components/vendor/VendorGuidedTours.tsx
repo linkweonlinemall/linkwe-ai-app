@@ -228,7 +228,7 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   }
 
   return <>
-    {library && <TutorialLibrary onClose={() => setLibrary(false)} onStart={start} progress={progress} storageAvailable={storageAvailable} currentPath={pathname} currentType={params.get("type")} onOpenProduct={openWorkspace}/>}
+    {library && <TutorialLibrary onClose={() => setLibrary(false)} onStart={start} progress={progress} storageAvailable={storageAvailable}/>}
     {active && definition && step && portal && !library && createPortal(<aside ref={panel} className={`${s.coach} ${active.minimized ? s.compact : ""} ${inDialog ? s.inDialog : ""}`} aria-label={`${definition.label} guided lesson`} onKeyDown={event => { if (event.key === "Escape" && !inDialog) { event.preventDefault(); pause(); } }}>
       <header className={s.header}><span><Compass size={18}/> LINKWE · LEARN BY DOING</span><button type="button" onClick={pause} aria-label="Pause and close lesson"><X size={20}/></button></header>
       {active.minimized ? <button ref={resumeButton} type="button" className={s.resume} onClick={() => persist({ ...active, minimized: false })}><span><small>STEP {index + 1} OF {definition.steps.length}</small><strong>{step.title}</strong></span><span>Guide <BookOpen size={18}/></span></button> : <>

@@ -79,11 +79,10 @@ check('Companion cannot auto-click, submit a form, or navigate from a route effe
  assert.equal((ui.match(/router\.push\(/g)||[]).length,1);
  assert.ok(ui.includes('Save any unfinished form first.'));
  assert.ok(ui.includes('onClick={() => openWorkspace(destination)}'));
- assert.ok(ui.includes('onOpenProduct={openWorkspace}'));
  const starter=fs.readFileSync(path.join(root,'components/vendor/AddProductStarterLesson.tsx'),'utf8');
  assert.equal(/\.click\(|\.submit\(|\.requestSubmit\(/.test(starter),false);
- assert.ok(starter.includes('onClick={launch}'));
- assert.ok(starter.includes('onClick={() => onNavigate(ADD_PRODUCT_HREF)}'));
+ assert.ok(starter.includes('onClick={onStartForm}'));
+ assert.ok(starter.includes('onClick={onOpenDrafts}'));
  assert.ok(ui.includes('if (event.key === "Escape" && !inDialog)'));
 });
 console.log(`${count} tutorial checks passed across ${Object.keys(catalog).length} lessons / ${Object.values(catalog).reduce((n,l)=>n+l.steps.length,0)} steps. No database, account, tracking or external calls.`);
