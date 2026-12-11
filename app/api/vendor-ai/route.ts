@@ -40,6 +40,7 @@ import {
 } from "@/app/actions/events"
 import { getSession } from "@/lib/auth/session"
 import { VENDOR_SYSTEM_PROMPT } from "@/lib/chat/vendorSystemPrompt"
+import { explicitRexProductAction, REX_MODEL, rexExplicitProductTool, rexProductResultText, rexSonnetParams } from "@/lib/chat/rex-sonnet"
 import { WORKSPACE_TOOLS, runWorkspaceTool } from "@/lib/chat/vendor-workspace-tools"
 import {
   canonicalRegionValue,
@@ -667,23 +668,6 @@ function normalizeVendorEventRegion(value: unknown): string | null {
   return TT_REGION_VALUES.has(canonical) ? canonical : null
 }
 
-function forcedProductActionTool(
-  userText: string,
-): "publish_product" | "unpublish_product" | null {
-  // When the vendor gives an explicit product ID and an immediate publish-state
-  // command, require the matching tool. This prevents a text-only success claim
-  // from being returned without performing the requested database mutation.
-  const hasProductId = /\bproduct\s+id\s+[a-z0-9_-]+\b/i.test(userText)
-  if (!hasProductId) return null
-  if (/\bunpublish\b|\btake\s+(?:it|this product)\s+offline\b/i.test(userText)) {
-    return "unpublish_product"
-  }
-  if (/\bpublish\b|\bmake\s+(?:it|this product)\s+live\b/i.test(userText)) {
-    return "publish_product"
-  }
-  return null
-}
-
 function normalizeIncomingContent(
   content: string | unknown[],
 ): Anthropic.MessageParam["content"] | null {
@@ -809,6 +793,13 @@ export async function POST(req: NextRequest) {
   if (last?.role !== "user") {
     return new Response("Conversation must end with a user message", {
       status: 400,
+    })
+  }
+  // Do not consume an allowance when the provider has not been configured.
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) {
+    return new Response(JSON.stringify({ error: "Rex is temporarily unavailable." }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
     })
   }
   const usage = await consumeAIUse(store)
@@ -1808,15 +1799,6 @@ export async function POST(req: NextRequest) {
       }
 
       try {
-        if (!process.env.ANTHROPIC_API_KEY?.trim()) {
-          console.error(
-            "Vendor AI: ANTHROPIC_API_KEY is missing or empty — set it in .env.local",
-          )
-          send(JSON.stringify({ error: "Something went wrong" }))
-          controller.close()
-          return
-        }
-
         let dynamicExtra: string | undefined
         if (uploadedImageUrlsPayload.length > 0) {
           const n = uploadedImageUrlsPayload.length
@@ -1962,7 +1944,7 @@ If SYSTEM notes further down report an issue with attaching to a product gallery
 
         let currentMessages: Anthropic.MessageParam[] = cleanMessages
         let toolRound = 0
-        const requiredFirstTool = forcedProductActionTool(lastUserText)
+        const explicitAction = explicitRexProductAction(lastUserText)
         let promptTokensTotal = 0
         let completionTokensTotal = 0
         let cacheCreationTokens = 0
@@ -1973,20 +1955,15 @@ If SYSTEM notes further down report an issue with attaching to a product gallery
             break
           }
 
-          const messageStream = client.messages.stream({
-            model: "claude-sonnet-4-5",
-            max_tokens: 4096,
-            system: systemBlocks,
-            tools: toolsWithCache,
-            tool_choice:
-              toolRound === 1 && requiredFirstTool
-                ? { type: "tool", name: requiredFirstTool }
-                : { type: "auto" },
-            messages: currentMessages,
-          })
+          const messageStream = client.messages.stream(
+            rexSonnetParams(systemBlocks, toolsWithCache, currentMessages, explicitAction),
+          )
 
-          // Stream each text delta immediately as it arrives
-          messageStream.on("text", (delta) => send(JSON.stringify({ text: delta })))
+          // For explicit publish/unpublish, only the server tool result may announce
+          // success. A model can return text without having changed the listing.
+          if (!explicitAction) {
+            messageStream.on("text", (delta) => send(JSON.stringify({ text: delta })))
+          }
 
           const final = await messageStream.finalMessage()
 
@@ -1995,6 +1972,19 @@ If SYSTEM notes further down report an issue with attaching to a product gallery
             completionTokensTotal += final.usage.output_tokens ?? 0
             cacheCreationTokens += final.usage.cache_creation_input_tokens ?? 0
             cacheReadTokens += final.usage.cache_read_input_tokens ?? 0
+          }
+
+          if (explicitAction) {
+            const tool = rexExplicitProductTool(final, explicitAction)
+            const text = tool
+              ? rexProductResultText((await handleOneTool(tool)).content)
+              : "Rex couldn't confirm the requested listing change. No publish status was changed by this request."
+            send(JSON.stringify({ text }))
+            break
+          }
+
+          if (final.stop_reason === "max_tokens" && !final.content.some(block => block.type === "text")) {
+            send(JSON.stringify({ error: "Rex reached its response limit. Please try a shorter request." }))
           }
 
           if (final.stop_reason !== "tool_use") {
@@ -2049,7 +2039,7 @@ If SYSTEM notes further down report an issue with attaching to a product gallery
         }
 
         console.log(
-          `[ai-tokens] route=rex store=${store.id} model=claude-sonnet-4-5 prompt=${promptTokensTotal} completion=${completionTokensTotal} cacheWrite=${cacheCreationTokens} cacheRead=${cacheReadTokens}`,
+          `[ai-tokens] route=rex store=${store.id} model=${REX_MODEL} prompt=${promptTokensTotal} completion=${completionTokensTotal} cacheWrite=${cacheCreationTokens} cacheRead=${cacheReadTokens}`,
         )
         await recordAITokens(
           store.id,
