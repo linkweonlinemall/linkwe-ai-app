@@ -87,11 +87,3 @@
 .path[open] > summary > small::after { content:" −"; }
 .path > .grid { padding:0 .75rem .75rem; }
 .path > summary:focus-visible { outline:2px solid #703918; outline-offset:3px; }
-
-.certificate{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:0 clamp(1rem,4vw,2.5rem) 1rem;padding:15px 18px;border:1px solid #ead5ac;border-radius:14px;background:#fff8e9;color:#5b3518}
-.certificate h3{font-size:15px;font-weight:750}
-.certificate p{font-size:12px;line-height:1.5;margin-top:4px}
-.certificate small{display:block;color:#725136;font-size:10px;margin-top:4px}
-.certificateCount{display:grid;gap:3px;min-width:112px;font-size:11px}
-.certificateCount strong{font-size:14px}
-.certificateCount progress{accent-color:#a74816;width:100%;height:6px}

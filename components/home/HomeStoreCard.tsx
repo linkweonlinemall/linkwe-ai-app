@@ -1,4 +1,3 @@
-import AcademyCourseBadge from "@/components/storefront/AcademyCourseBadge";
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import type { HomeStore } from "@/lib/home/types";
@@ -17,7 +16,6 @@ export default function HomeStoreCard({ store, index }: { store: HomeStore; inde
           <span className={styles.region}><MapPin size={13} aria-hidden />{store.region}</span>
         </div>
         <h3>{store.name}</h3>
-        {store.courseCertified && <AcademyCourseBadge/>}
         {store.tagline && <p className={styles.tagline}>{store.tagline}</p>}
         <div className={styles.footer}>
           <span className={styles.localLabel}><span aria-hidden /> LOCAL BUSINESS</span>

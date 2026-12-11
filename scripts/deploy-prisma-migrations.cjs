@@ -54,6 +54,14 @@ async function main() {
     return 1;
   }
   const cli = require.resolve("prisma/build/index.js");
+  // A code-only emergency release may proceed without taking a migration
+  // lock only when Prisma first verifies that migration history is current.
+  const status = spawnSync(process.execPath, [cli, "migrate", "status"], { env, encoding: "utf8" });
+  const report = (status.stdout || "") + (status.stderr || "");
+  if (!status.error && status.status === 0 && /Database schema is up to date[.!]?/i.test(report)) {
+    console.log("Migration status verified: no pending migrations to run.");
+    return 0;
+  }
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const result = spawnSync(process.execPath, [cli, "migrate", "deploy"], { env, encoding: "utf8" });
     if (result.stdout) process.stdout.write(result.stdout);

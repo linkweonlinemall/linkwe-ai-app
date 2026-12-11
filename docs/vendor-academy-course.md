@@ -9,11 +9,3 @@ Course progress uses the existing per-store browser storage, including checkpoin
 ## Verification
 
 Run `node --test scripts/test-{academy-course,add-product-starter-lesson,vendor-tutorials,vendor-tutorial-motion}.cjs` and `tsc --noEmit`. With a test vendor in an isolated database, open the course from the real dashboard, check the 36 cards and their workspaces, then review one step and reload to confirm resume. Confirm the hands-on product lesson and its optional audio still open in place, and check the layout at phone width. Do not publish, send customer messages, generate AI media, or test real payments as part of course navigation.
-
-## Course certification
-
-The “LinkWe Course Certified” badge recognises review of all 188 steps in the 36 Academy lessons. Vendors record a step by choosing **Mark reviewed** in the Academy. Merely opening or skipping steps, browsing contextual help, and older browser-only progress do not count. The optional hands-on draft is not a certification gate, and vendors do not have to publish, pay, generate content, or change their store to qualify.
-
-Review acknowledgments are saved across devices. Issuance is server-side, tied to the current store owner; a new owner does not inherit the badge. Public pages receive only whether the badge is earned. The credential does not replace marketplace eligibility, business or identity verification, or customer reviews.
-
-The additive migration creates a separate `store_academy_courses` table with no backfill to public badges and no change to existing store rows. Deploy the migration before serving the new app (the production build runs `prisma migrate deploy`). A code rollback can leave the new table intact.

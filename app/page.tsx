@@ -1,5 +1,3 @@
-import { academyBadgeSelect, hasAcademyBadge } from "@/lib/store/academy-badge";
-import AcademyCourseBadge from "@/components/storefront/AcademyCourseBadge";
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
@@ -66,7 +64,7 @@ export default async function Home() {
     }),
     prisma.store.findMany({
       where: sellableStoreWhere(),
-      select: { id: true, ownerId: true, academyCourse: academyBadgeSelect, name: true, slug: true, tagline: true, logoUrl: true, coverPhotoUrl: true, region: true },
+      select: { id: true, name: true, slug: true, tagline: true, logoUrl: true, coverPhotoUrl: true, region: true },
       orderBy: { createdAt: "desc" }, take: 6,
     }),
     prisma.event.findMany({
@@ -85,7 +83,7 @@ export default async function Home() {
     priceLabel: s.serviceType === "QUOTE" ? "Request a quote" : formatTTDPrice(s.price), group: "Services", region: getRegionLabel(store.region),
   })));
   let stores: HomeStore[] = storeRows.map((s) => ({
-    id: s.id, name: s.name, courseCertified: hasAcademyBadge(s.ownerId, s.academyCourse), href: `/store/${s.slug}`, image: s.coverPhotoUrl, logo: s.logoUrl, tagline: s.tagline, region: getRegionLabel(s.region),
+    id: s.id, name: s.name, href: `/store/${s.slug}`, image: s.coverPhotoUrl, logo: s.logoUrl, tagline: s.tagline, region: getRegionLabel(s.region),
   }));
   let events: HomeItem[] = eventRows.map((e) => {
     const { day, month } = formatEventCalendarDay(e.startDate);
@@ -151,7 +149,7 @@ export default async function Home() {
         <section className={styles.storesSection} id="local-stores" aria-labelledby="stores-title"><div className={styles.container}>
           <div className={styles.sectionHeading}><div><p className={styles.eyebrow}><span /> THE HEART OF LINKWE</p><h2 id="stores-title">Big on passion.<br /><span>Brilliantly local.</span></h2></div><div className={styles.storeIntro}><p>Behind every great find is someone <br />building something of their own.</p><Link href="/stores" className={styles.lightTextLink}>Meet all our stores <ArrowUpRight size={18} aria-hidden /></Link></div></div>
           <div className={styles.storeGrid}>{stores.slice(0, 3).map((store, index) => <HomeStoreCard store={store} index={index} key={store.id} />)}</div>
-          {stores.length > 3 && <div className={styles.moreStores}><span>MORE PEOPLE TO KNOW</span>{stores.slice(3, 6).map((store) => <Link key={store.id} href={store.href}>{store.logo && <Image src={store.logo} alt="" width={32} height={32} />}<span>{store.name}{store.courseCertified && <AcademyCourseBadge/>}</span><ArrowUpRight size={13} aria-hidden /></Link>)}</div>}
+          {stores.length > 3 && <div className={styles.moreStores}><span>MORE PEOPLE TO KNOW</span>{stores.slice(3, 6).map((store) => <Link key={store.id} href={store.href}>{store.logo && <Image src={store.logo} alt="" width={32} height={32} />}<span>{store.name}</span><ArrowUpRight size={13} aria-hidden /></Link>)}</div>}
         </div></section>
 
         <section className={`${styles.container} ${styles.communitySection}`} aria-labelledby="community-title">

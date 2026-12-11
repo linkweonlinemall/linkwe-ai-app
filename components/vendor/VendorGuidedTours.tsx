@@ -10,9 +10,6 @@ import { tutorialDestination, tutorialPageAllowsTarget, tutorialRouteMatches } f
 import { courseStep, courseWorkspaceFor, recordCourseStep } from "@/lib/vendor/course-lesson";
 import { animateTutorialElement, cancelTutorialMotion, tutorialMotion } from "@/lib/vendor/tutorial-motion";
 import TutorialLibrary from "./TutorialLibrary";
-import AcademyCourseBadge from "@/components/storefront/AcademyCourseBadge";
-import { getVendorAcademyStatus, reviewVendorAcademyStep } from "@/app/actions/vendor-academy";
-import { academyLessonReviews, type AcademyStatus } from "@/lib/vendor/academy-certification";
 import s from "./guided-coach.module.css";
 import "./tutorial-layout.css";
 
@@ -27,11 +24,6 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   const router = useRouter(), pathname = usePathname(), params = useSearchParams();
   const route = `${pathname}${params.size ? `?${params.toString()}` : ""}`;
   const [library, setLibrary] = useState(false);
-  const [certification, setCertification] = useState<AcademyStatus | null>(null);
-  const [reviewBusy, setReviewBusy] = useState(false);
-  const [reviewError, setReviewError] = useState<string | null>(null);
-  const reviewRequest = useRef(0);
-  const reviewing = useRef(false);
   const [active, setActive] = useState<ActiveTutorial | null>(null);
   const [progress, setProgress] = useState<TutorialProgress>({});
   const [storageAvailable, setStorageAvailable] = useState(true);
@@ -59,19 +51,7 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   const step = definition?.steps[index];
   const destination = active ? tutorialDestination(active.name, index) : "";
   const sameDestination = active ? tutorialRouteMatches(route, destination) : false;
-  const shouldLoadCertification = library || active?.academy === true;
-  const reviewed = active ? active.academy && certification
-    ? academyLessonReviews(certification, active.name) : progress[active.name]?.reviewed ?? [] : [];
-
-  useEffect(() => {
-    if (!shouldLoadCertification) return;
-    let live = true;
-    const request = ++reviewRequest.current;
-    void getVendorAcademyStatus().then(result => {
-      if (live && request === reviewRequest.current && result.ok) setCertification(result.status);
-    }).catch(() => { /* An explicit review can retry when the connection returns. */ });
-    return () => { live = false; };
-  }, [shouldLoadCertification, storeId]);
+  const reviewed = active ? progress[active.name]?.reviewed ?? [] : [];
   const inDialog = portal?.tagName === "DIALOG";
   const academy = active?.academy === true;
   const courseView = active && academy ? courseStep(active.name, active.stepId) : null;
@@ -133,7 +113,6 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     setLibrary(false); setFinished(false); setNavigation(false);
     dispatchEvent(new CustomEvent("vendor-guide:started"));
     setPracticeSwitch(null);
-    setReviewError(null);
     requestedFocus.current = null;
     revealedStep.current = null;
     if (fromAcademy) {
@@ -257,15 +236,11 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     if (animation) void animation.finished.then(finish, () => {});
     else finish();
   }
-  function move(nextIndex: number, markReviewed = false, savedStatus?: AcademyStatus) {
+  function move(nextIndex: number, markReviewed = false) {
     if (!active || !definition || !step) return;
     let nextIndexInRange = Math.max(0, Math.min(nextIndex, definition.steps.length - 1));
     let nextStep = definition.steps[nextIndexInRange];
-    const prior = progress[active.name];
-    const source = savedStatus
-      ? { stepId: step.id, reviewed: academyLessonReviews(savedStatus, active.name), complete: false, updatedAt: 0 }
-      : prior;
-    const entry = recordCourseStep(active.name, source, step.id, nextStep.id, markReviewed, Date.now());
+    const entry = recordCourseStep(active.name, progress[active.name], step.id, nextStep.id, markReviewed, Date.now());
     if (academy && markReviewed && nextIndex >= definition.steps.length && !entry.complete) {
       nextIndexInRange = definition.steps.findIndex(item => !entry.reviewed.includes(item.id));
       nextStep = definition.steps[nextIndexInRange];
@@ -283,26 +258,6 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     }
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }
-  async function reviewCurrent() {
-    if (!active || !step || reviewing.current) return;
-    if (!academy) { move(index + 1, true); return; }
-    reviewing.current = true;
-    ++reviewRequest.current;
-    setReviewBusy(true);
-    setReviewError(null);
-    try {
-      const result = await reviewVendorAcademyStep(active.name, step.id);
-      if (!result.ok) { setReviewError(result.error); return; }
-      setCertification(result.status);
-      move(index + 1, true, result.status);
-    } catch {
-      setReviewError("Couldn’t save this step. Try again to keep earning your badge.");
-    } finally {
-      reviewing.current = false;
-      setReviewBusy(false);
-    }
-  }
-
   function minimize() {
     if (!active) return;
     persist({ ...active, minimized: true });
@@ -370,15 +325,15 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   }
 
   return <>
-    {library && <TutorialLibrary onClose={() => setLibrary(false)} onStartLesson={name => start(name, true, true)} progress={progress} storageAvailable={storageAvailable} certification={certification}/>}
-    {active && definition && step && portal && !library && createPortal(<aside ref={panel} data-course-companion className={`${s.coach} ${academy ? s.academy : ""} ${active.minimized ? s.compact : ""} ${inDialog ? s.inDialog : ""}`} aria-label={`${definition.label} guided lesson`} onKeyDown={event => { if (event.key === "Escape" && !inDialog) { event.preventDefault(); if (!reviewBusy) pause(); } }}>
-      <header className={s.header}><span><Compass size={18}/> {academy ? "LINKWE ACADEMY" : "LINKWE · LEARN BY DOING"}</span><button type="button" onClick={pause} disabled={reviewBusy} aria-label="Pause and close lesson"><X size={20}/></button></header>
+    {library && <TutorialLibrary onClose={() => setLibrary(false)} onStartLesson={name => start(name, true, true)} progress={progress} storageAvailable={storageAvailable}/>}
+    {active && definition && step && portal && !library && createPortal(<aside ref={panel} data-course-companion className={`${s.coach} ${academy ? s.academy : ""} ${active.minimized ? s.compact : ""} ${inDialog ? s.inDialog : ""}`} aria-label={`${definition.label} guided lesson`} onKeyDown={event => { if (event.key === "Escape" && !inDialog) { event.preventDefault(); pause(); } }}>
+      <header className={s.header}><span><Compass size={18}/> {academy ? "LINKWE ACADEMY" : "LINKWE · LEARN BY DOING"}</span><button type="button" onClick={pause} aria-label="Pause and close lesson"><X size={20}/></button></header>
       {active.minimized ? <button ref={resumeButton} type="button" className={s.resume} onClick={() => persist({ ...active, minimized: false })}><span><small>STEP {index + 1} OF {definition.steps.length}</small><strong>{academy ? step.where : step.title}</strong></span><span>{academy ? "Resume lesson" : "Guide"} <BookOpen size={18}/></span></button> : <>
-        <div className={s.meta}><button type="button" disabled={reviewBusy} onClick={() => setLibrary(true)}><ArrowLeft size={14}/> All lessons</button><span>{academy ? `${reviewed.length} of ${definition.steps.length} steps reviewed` : `${reviewed.length}/${definition.steps.length} reviewed`}</span></div>
+        <div className={s.meta}><button type="button" onClick={() => setLibrary(true)}><ArrowLeft size={14}/> All lessons</button><span>{academy ? `${reviewed.length} of ${definition.steps.length} steps reviewed` : `${reviewed.length}/${definition.steps.length} reviewed`}</span></div>
         <progress max={definition.steps.length} value={reviewed.length} aria-label="Reviewed lesson steps"/>
         <div ref={content} className={s.scroll}>
           <p className={s.lessonName}>{definition.label}</p>
-          {finished ? <div ref={explanation} className={s.explanation}><h2 ref={heading} tabIndex={-1}>{reviewed.length === definition.steps.length ? "Lesson reviewed." : "Keep your place. Come back anytime."}</h2><p>{definition.outcome}</p>{academy && certification?.certified && <AcademyCourseBadge/>}<p>{reviewed.length === definition.steps.length ? "You have reviewed every step. Check the real workspace for the result of any actions you took." : `${definition.steps.length - reviewed.length} steps still need your review. You can return to them below.`}</p><button className={s.primary} onClick={() => { setFinished(false); move(Math.max(0, definition.steps.findIndex(item => !reviewed.includes(item.id)))); }}>Review steps <ArrowRight size={16}/></button></div> : <div ref={explanation} className={s.explanation}>
+          {finished ? <div ref={explanation} className={s.explanation}><h2 ref={heading} tabIndex={-1}>{reviewed.length === definition.steps.length ? "Lesson reviewed." : "Keep your place. Come back anytime."}</h2><p>{definition.outcome}</p><p>{reviewed.length === definition.steps.length ? "You have reviewed every step. Check the real workspace for the result of any actions you took." : `${definition.steps.length - reviewed.length} steps still need your review. You can return to them below.`}</p><button className={s.primary} onClick={() => { setFinished(false); move(Math.max(0, definition.steps.findIndex(item => !reviewed.includes(item.id)))); }}>Review steps <ArrowRight size={16}/></button></div> : <div ref={explanation} className={s.explanation}>
             <span className={s.eyebrow}>STEP {index + 1} OF {definition.steps.length}</span><h2 ref={heading} tabIndex={-1}>{step.title}</h2><p>{courseView?.lead ?? step.body}</p>
             {academy && courseView?.more && <details className={s.details}><summary>More about this step</summary><p>{courseView.more}</p></details>}
             {step.note && <p className={s.note}>{step.note}</p>}
@@ -410,10 +365,9 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
           <button type="button" className={s.primary} onClick={tryPractice}><LocateFixed size={16}/> Try it out</button>
         </div>}
         <div className={s.actions}>
-          {!finished && <><div className={s.stepActions}><button type="button" disabled={reviewBusy || index === 0} onClick={() => move(index - 1)} aria-label="Previous lesson step"><ArrowLeft size={18}/></button><button type="button" className={s.primary} disabled={reviewBusy} onClick={reviewCurrent}>{reviewBusy ? "Saving…" : academy ? index === definition.steps.length - 1 ? "Mark reviewed" : "Mark reviewed & continue" : index === definition.steps.length - 1 ? "Reviewed · Finish" : "Reviewed · Next"}<Check size={16}/></button><button type="button" disabled={reviewBusy || index === definition.steps.length - 1} onClick={() => move(index + 1)} aria-label="Skip to next step"><ArrowRight size={18}/></button></div></>}
-          {reviewError && <p role="alert" className={s.reviewError}>{reviewError}</p>}
-          <label className={s.stepPicker}>Jump to a step<select disabled={reviewBusy} value={index} onChange={event => { setFinished(false); move(Number(event.target.value)); }}>{definition.steps.map((item, i) => <option key={item.id} value={i}>{reviewed.includes(item.id) ? "✓ " : ""}{i + 1}. {item.title}</option>)}</select></label>
-          <div className={s.bottom}><button type="button" disabled={reviewBusy} onClick={minimize}><ChevronDown size={17}/> Minimize guide</button><span role="status">{storageAvailable ? "Learning progress saved" : "Progress is not saved in this browser"}</span></div>
+          {!finished && <><div className={s.stepActions}><button type="button" disabled={index === 0} onClick={() => move(index - 1)} aria-label="Previous lesson step"><ArrowLeft size={18}/></button><button type="button" className={s.primary} onClick={() => move(index + 1, true)}>{academy ? index === definition.steps.length - 1 ? "Mark reviewed" : "Mark reviewed & continue" : index === definition.steps.length - 1 ? "Reviewed · Finish" : "Reviewed · Next"}<Check size={16}/></button><button type="button" disabled={index === definition.steps.length - 1} onClick={() => move(index + 1)} aria-label="Skip to next step"><ArrowRight size={18}/></button></div></>}
+          <label className={s.stepPicker}>Jump to a step<select value={index} onChange={event => { setFinished(false); move(Number(event.target.value)); }}>{definition.steps.map((item, i) => <option key={item.id} value={i}>{reviewed.includes(item.id) ? "✓ " : ""}{i + 1}. {item.title}</option>)}</select></label>
+          <div className={s.bottom}><button type="button" onClick={minimize}><ChevronDown size={17}/> Minimize guide</button><span role="status">{storageAvailable ? "Learning progress saved" : "Progress is not saved in this browser"}</span></div>
           <p className={s.saved}>Form entries save separately. You control every real action.</p>
         </div>
       </>}

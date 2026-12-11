@@ -1,4 +1,3 @@
-import AcademyCourseBadge from "@/components/storefront/AcademyCourseBadge";
 import Link from "next/link";
 
 import type { PublicStoreCard as PublicStoreCardType } from "@/app/actions/public-stores";
@@ -74,7 +73,6 @@ export default function PublicStoreCard({ store, initialSaved = false }: { store
               {store.name}
             </h2>
           </Link>
-          {store.courseCertified && <AcademyCourseBadge className="my-1"/>}
           {store.tagline ? (
             <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{store.tagline}</p>
           ) : store.descriptionPreview ? (

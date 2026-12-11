@@ -1,5 +1,4 @@
 "use client";
-import AcademyCourseBadge from "@/components/storefront/AcademyCourseBadge";
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -46,7 +45,6 @@ type StoreTabServiceRow = {
 };
 
 type RelatedStore = {
-  courseCertified?: boolean;
   id: string;
   name: string;
   slug: string;
@@ -313,7 +311,6 @@ export default function StorefrontTabs({
                   <p className="truncate text-xs font-bold text-zinc-900 transition-colors group-hover:text-[#D4450A]">
                     {s.name}
                   </p>
-                  {s.courseCertified && <AcademyCourseBadge className="my-1"/>}
                   {s.tagline ? (
                     <p className="mt-0.5 truncate text-[10px] text-zinc-400">{s.tagline}</p>
                   ) : (

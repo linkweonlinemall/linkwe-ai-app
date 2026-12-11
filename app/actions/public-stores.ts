@@ -1,5 +1,4 @@
 "use server";
-import { academyBadgeSelect, hasAcademyBadge } from "@/lib/store/academy-badge";
 
 import type { Prisma } from "@prisma/client";
 import { ListingStatus } from "@prisma/client";
@@ -28,7 +27,6 @@ export type PublicStoreCard = {
   tagline: string | null;
   /** Short teaser; full description can be long */
   descriptionPreview: string | null;
-  courseCertified: boolean;
   logoUrl: string | null;
   coverPhotoUrl: string | null;
   tags: string[];
@@ -63,7 +61,6 @@ export async function getPublicStoreMapPoints(search?: string, filters?: PublicS
 }
 
 type StoreCardRow = {
-  courseCertified: boolean;
   id: string;
   name: string;
   slug: string;
@@ -83,8 +80,6 @@ type StoreCardRow = {
 };
 
 const storeCardSelect = {
-  ownerId: true,
-  academyCourse: academyBadgeSelect,
   id: true,
   name: true,
   slug: true,
@@ -103,11 +98,11 @@ const storeCardSelect = {
   _count: { select: { products: { where: { isPublished: true } } } },
 } satisfies Prisma.StoreSelect;
 
-type StoreCardQueryRow = Omit<StoreCardRow, "productCount" | "courseCertified"> & { ownerId: string; academyCourse: {ownerId: string; certifiedAt: Date | null} | null; _count: { products: number } };
+type StoreCardQueryRow = Omit<StoreCardRow, "productCount"> & { _count: { products: number } };
 
 function normalizeStoreRow(row: StoreCardQueryRow): StoreCardRow {
-  const { _count, ownerId, academyCourse, ...store } = row;
-  return { ...store, courseCertified: hasAcademyBadge(ownerId, academyCourse), productCount: _count.products };
+  const { _count, ...store } = row;
+  return { ...store, productCount: _count.products };
 }
 
 function haversineKm(
@@ -270,7 +265,6 @@ function toPublicCard(
     slug: row.slug,
     tagline: row.tagline,
     descriptionPreview: previewText(row.description),
-    courseCertified: row.courseCertified,
     logoUrl: row.logoUrl,
     coverPhotoUrl: row.coverPhotoUrl,
     tags: row.tags.slice(0, 6),

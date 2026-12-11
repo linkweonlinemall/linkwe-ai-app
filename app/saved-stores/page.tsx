@@ -1,4 +1,3 @@
-import AcademyCourseBadge from "@/components/storefront/AcademyCourseBadge";
 import SavedControls from "@/components/customer/SavedControls";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -107,7 +106,6 @@ export default async function SavedStoresPage({ searchParams }: { searchParams: 
                       </div>
                       <div>
                         <p className="text-sm font-black text-white">{item.store.name}</p>
-                        {item.store.courseCertified && <AcademyCourseBadge className="mt-1"/>}
                         <p className="text-xs text-white/70">{getRegionLabel(item.store.region)}</p>
                       </div>
                     </div>
