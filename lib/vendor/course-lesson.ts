@@ -1,5 +1,5 @@
 import { tutorialCatalog, type TutorialName } from "./tutorial-catalog";
-import { tutorialDestination } from "./tutorial-navigation";
+import { tutorialDestination, tutorialRouteMatches } from "./tutorial-navigation";
 import type { LessonProgress } from "./tutorial-progress";
 
 export function courseStep(name: TutorialName, requestedId?: string) {
@@ -30,4 +30,14 @@ export function recordCourseStep(
     complete: reviewed.size === steps.length,
     updatedAt: now,
   };
+}
+
+/** Keep exact compatible workspaces and real record editors mounted. */
+export function courseWorkspaceFor(current: string, name: TutorialName, index: number): string | undefined {
+  const destination = tutorialDestination(name, index);
+  const currentPath = new URL(current, "https://linkwe.local").pathname;
+  const recordPrefix = tutorialCatalog[name].steps[index].within;
+  if (tutorialRouteMatches(current, destination) ||
+      (recordPrefix && currentPath.startsWith(recordPrefix) && currentPath.length > recordPrefix.length)) return;
+  return destination;
 }

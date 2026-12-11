@@ -76,7 +76,8 @@ check('Blocked and corrupt storage never blocks learning',()=>{
 check('Companion cannot auto-click, submit a form, or navigate from a route effect',()=>{
  const ui=fs.readFileSync(path.join(root,'components/vendor/VendorGuidedTours.tsx'),'utf8');
  assert.equal(/\.click\(|\.submit\(|\.requestSubmit\(/.test(ui),false);
- assert.equal((ui.match(/router\.push\(/g)||[]).length,1);
+ assert.equal((ui.match(/router\.push\(/g)||[]).length,3);
+ assert.doesNotMatch(ui.slice(ui.indexOf("const wanted = requestedFocus.current"), ui.indexOf("function openWorkspace")), /router\.push|openPractice\(/);
  assert.ok(ui.includes('Save any unfinished form first.'));
  assert.ok(ui.includes('onClick={() => openWorkspace(destination)}'));
  const starter=fs.readFileSync(path.join(root,'components/vendor/AddProductStarterLesson.tsx'),'utf8');

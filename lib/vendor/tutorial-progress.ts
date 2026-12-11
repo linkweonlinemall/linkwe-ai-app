@@ -2,7 +2,7 @@ import { tutorialCatalog, type TutorialName } from "./tutorial-catalog";
 
 export type LessonProgress = { stepId: string; reviewed: string[]; complete: boolean; updatedAt: number };
 export type TutorialProgress = Partial<Record<TutorialName, LessonProgress>>;
-export type ActiveTutorial = { name: TutorialName; stepId: string; minimized: boolean };
+export type ActiveTutorial = { name: TutorialName; stepId: string; minimized: boolean; academy?: true };
 const VERSION = "linkwe-academy:v3";
 export function isTutorialName(value: unknown): value is TutorialName {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(tutorialCatalog, value);
@@ -33,7 +33,7 @@ export function readActiveTutorial(scope: string): ActiveTutorial | null {
     if (!active || !isTutorialName(active.name)) return null;
     const name: TutorialName = active.name;
     const steps = tutorialCatalog[name].steps;
-    return { name, stepId: steps.some(step => step.id === active.stepId) ? active.stepId : steps[0].id, minimized: active.minimized === true };
+    return { name, stepId: steps.some(step => step.id === active.stepId) ? active.stepId : steps[0].id, minimized: active.minimized === true, ...(active.academy === true ? { academy: true as const } : {}) };
   } catch { return null; }
 }
 export function saveActiveTutorial(scope: string, active: ActiveTutorial | null) {

@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Compass, LocateFix
 import { tutorialCatalog, type TutorialName } from "@/lib/vendor/tutorial-catalog";
 import { isTutorialName, readActiveTutorial, readTutorialProgress, saveActiveTutorial, saveTutorialProgress, type ActiveTutorial, type LessonProgress, type TutorialProgress } from "@/lib/vendor/tutorial-progress";
 import { tutorialDestination, tutorialPageAllowsTarget, tutorialRouteMatches } from "@/lib/vendor/tutorial-navigation";
+import { courseStep, courseWorkspaceFor, recordCourseStep } from "@/lib/vendor/course-lesson";
 import { animateTutorialElement, cancelTutorialMotion, tutorialMotion } from "@/lib/vendor/tutorial-motion";
 import TutorialLibrary from "./TutorialLibrary";
 import s from "./guided-coach.module.css";
@@ -30,6 +31,10 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   const [found, setFound] = useState(false);
   const [finished, setFinished] = useState(false);
   const [navigation, setNavigation] = useState(false);
+  const [practiceSwitch, setPracticeSwitch] = useState<string | null>(null);
+  const editedWorkspace = useRef<string | null>(null);
+  const requestedFocus = useRef<string | null>(null);
+  const revealedStep = useRef<string | null>(null);
   const panel = useRef<HTMLElement>(null), heading = useRef<HTMLHeadingElement>(null), content = useRef<HTMLDivElement>(null);
   const beforePanel = useRef<{ rect: DOMRect; host: HTMLElement | null } | null>(null);
   const seenPanel = useRef<HTMLElement | null>(null);
@@ -48,6 +53,33 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   const sameDestination = active ? tutorialRouteMatches(route, destination) : false;
   const reviewed = active ? progress[active.name]?.reviewed ?? [] : [];
   const inDialog = portal?.tagName === "DIALOG";
+  const academy = active?.academy === true;
+  const courseView = active && academy ? courseStep(active.name, active.stepId) : null;
+
+  useEffect(() => {
+    function edited(event: Event) {
+      const element = event.target;
+      if (!(element instanceof HTMLElement) || element.closest("[data-course-companion]") || !element.closest("[data-vendor-shell], dialog[open]") ||
+          element.closest("[data-academy-library]")) return;
+      if (event.type !== "click" || element.closest("[data-product-type], [data-service-type], button[role=checkbox], button[role=switch]")) {
+        editedWorkspace.current = route;
+      }
+    }
+    const events = ["input", "change", "click"] as const;
+    for (const event of events) document.addEventListener(event, edited, true);
+    return () => { for (const event of events) document.removeEventListener(event, edited, true); };
+  }, [route]);
+
+  const openPractice = useCallback((url: string | undefined, focus = false) => {
+    if (!url) return;
+    if (editedWorkspace.current === route || Array.from(document.querySelectorAll("dialog[open]")).some(el => !el.hasAttribute("data-academy-library"))) {
+      setPracticeSwitch(url);
+      return;
+    }
+    if (focus) requestedFocus.current = url;
+    setPracticeSwitch(null);
+    router.push(url);
+  }, [route, router]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -68,7 +100,7 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     saveActiveTutorial(storeId, next);
   }, [storeId]);
 
-  const start = useCallback((name: TutorialName, resume = false) => {
+  const start = useCallback((name: TutorialName, resume = false, fromAcademy = false) => {
     if (!isTutorialName(name)) return;
     const focused = document.activeElement as HTMLElement | null;
     if (focused && focused !== document.body && !focused.closest("dialog")) trigger.current = focused;
@@ -77,11 +109,18 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     const next = { ...progress, [name]: { stepId, reviewed: saved?.reviewed ?? [], complete: saved?.complete ?? false, updatedAt: Date.now() } };
     setProgress(next);
     setStorageAvailable(saveTutorialProgress(storeId, next));
-    persist({ name, stepId, minimized: false });
+    persist({ name, stepId, minimized: false, ...(fromAcademy ? { academy: true } : {}) });
     setLibrary(false); setFinished(false); setNavigation(false);
     dispatchEvent(new CustomEvent("vendor-guide:started"));
-    // Starting guidance never navigates away from an unfinished form.
-  }, [persist, progress, storeId]);
+    setPracticeSwitch(null);
+    requestedFocus.current = null;
+    revealedStep.current = null;
+    if (fromAcademy) {
+      const lessonIndex = Math.max(0, tutorialCatalog[name].steps.findIndex(item => item.id === stepId));
+      openPractice(courseWorkspaceFor(route, name, lessonIndex));
+    }
+    // Contextual help never navigates automatically; Academy opens the workspace with an edit guard.
+  }, [persist, progress, storeId, route, openPractice]);
 
   useEffect(() => {
     const open = () => {
@@ -103,16 +142,32 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
       const dialogs = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]"));
       const host = dialogs.at(-1) ?? document.body;
       setPortal(host);
-      const element = tutorialPageAllowsTarget(route, active.name, index) ? visibleTarget(step.selector, host instanceof HTMLDialogElement ? host : document) : undefined;
+      const element = tutorialPageAllowsTarget(route, active.name, index)
+        ? visibleTarget(step.selector, host instanceof HTMLDialogElement ? host : document) : undefined;
       target.current = element;
       setFound(Boolean(element));
+      // Bring the field into view once, without moving focus or touching the control.
+      if (element && active.academy && !active.minimized && host === document.body) {
+        const key = `${active.name}:${step.id}:${pathname}`;
+        const workspace = element.closest<HTMLElement>(".vendor-main-scroll");
+        if (workspace && panel.current && revealedStep.current !== key) {
+          revealedStep.current = key;
+          const box = element.getBoundingClientRect(), frame = workspace.getBoundingClientRect();
+          const edge = matchMedia("(max-width: 1199px)").matches
+            ? Math.min(frame.bottom, panel.current?.getBoundingClientRect().top ?? frame.bottom)
+            : frame.bottom;
+          if (box.top < frame.top + 12 || box.top + Math.min(48, box.height) > edge) {
+            workspace.scrollBy({ top: box.top - frame.top - 16, behavior: "instant" });
+          }
+        }
+      }
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
     const observer = new MutationObserver(schedule);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "hidden", "aria-expanded", "class"] });
     addEventListener("resize", schedule); schedule();
     return () => { cancelAnimationFrame(frame); observer.disconnect(); removeEventListener("resize", schedule); target.current = undefined; };
-  }, [active, index, library, route, step]);
+  }, [active, index, library, pathname, route, step]);
 
   useEffect(() => {
     if (!active || library) return;
@@ -171,7 +226,7 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   function pause() {
     const element = panel.current;
     const finish = () => {
-      persist(null); setFinished(false); setNavigation(false);
+      persist(null); setFinished(false); setNavigation(false); setPracticeSwitch(null); requestedFocus.current = null;
       const returnTo = trigger.current?.isConnected && !element?.contains(trigger.current)
         ? trigger.current : visibleTarget('[title="Help & tutorials"]');
       returnTo?.focus({ preventScroll: true });
@@ -183,12 +238,24 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   }
   function move(nextIndex: number, markReviewed = false) {
     if (!active || !definition || !step) return;
-    const nextStep = definition.steps[Math.max(0, Math.min(nextIndex, definition.steps.length - 1))];
-    const checked = markReviewed ? [...new Set([...reviewed, step.id])] : reviewed;
-    const next = { ...progress, [active.name]: { stepId: nextStep.id, reviewed: checked, complete: checked.length === definition.steps.length, updatedAt: Date.now() } };
+    let nextIndexInRange = Math.max(0, Math.min(nextIndex, definition.steps.length - 1));
+    let nextStep = definition.steps[nextIndexInRange];
+    const entry = recordCourseStep(active.name, progress[active.name], step.id, nextStep.id, markReviewed, Date.now());
+    if (academy && markReviewed && nextIndex >= definition.steps.length && !entry.complete) {
+      nextIndexInRange = definition.steps.findIndex(item => !entry.reviewed.includes(item.id));
+      nextStep = definition.steps[nextIndexInRange];
+      entry.stepId = nextStep.id;
+    }
+    const next = { ...progress, [active.name]: entry };
     setProgress(next); setStorageAvailable(saveTutorialProgress(storeId, next));
     persist({ ...active, stepId: nextStep.id, minimized: false }); setNavigation(false);
-    setFinished(markReviewed && nextIndex >= definition.steps.length);
+    setPracticeSwitch(null); requestedFocus.current = null;
+    const done = markReviewed && nextIndex >= definition.steps.length && (!academy || entry.complete);
+    setFinished(done);
+    if (academy && !done && (tutorialDestination(active.name, nextIndexInRange) !== destination ||
+        !tutorialPageAllowsTarget(route, active.name, nextIndexInRange))) {
+      openPractice(courseWorkspaceFor(route, active.name, nextIndexInRange));
+    }
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }
   function minimize() {
@@ -196,12 +263,11 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     persist({ ...active, minimized: true });
     requestAnimationFrame(() => resumeButton.current?.focus({ preventScroll: true }));
   }
-  function locate() {
-    const element = target.current;
+  function locate(element = target.current, inPractice = false) {
     if (!element || !active) return;
     // Give forms the screen on small displays while keeping a visible resume bar.
-    if (inDialog || matchMedia("(max-width: 1199px)").matches) persist({ ...active, minimized: true });
-    const focus = element.matches('input:not([type="hidden"]), textarea, select, button, a[href], [tabindex], [contenteditable="true"]') ? element : visibleTarget('input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], summary', element) ?? element;
+    if (inPractice || inDialog || matchMedia("(max-width: 1199px)").matches) persist({ ...active, minimized: true });
+    const focus = element.matches('input:not([type="hidden"]), textarea, select, button, a[href], [contenteditable="true"]') ? element : visibleTarget('input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], summary', element) ?? element;
     const oldTabIndex = focus.getAttribute("tabindex");
     if (oldTabIndex === null && focus === element) focus.setAttribute("tabindex", "-1");
     focus.focus({ preventScroll: true });
@@ -212,20 +278,45 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     locateFrame.current = requestAnimationFrame(() => {
       const reveal = () => {
         if (!focus.isConnected || document.activeElement !== focus) return;
-        focus.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+        focus.scrollIntoView({ block: inPractice ? "center" : "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
         animateTutorialElement(element, [{ outline: "3px solid #D4450A", outlineOffset: "3px" }, { outline: "3px solid transparent", outlineOffset: "5px" }], 1100);
       };
-      if (panelTransition.current) void panelTransition.current.finished.then(reveal, () => {});
+      if (panelTransition.current && !inPractice) void panelTransition.current.finished.then(reveal, () => {});
       else reveal();
     });
     if (oldTabIndex === null && focus === element) focus.addEventListener("blur", () => focus.removeAttribute("tabindex"), { once: true });
   }
 
-  function updateCourseProgress(name: TutorialName, entry: LessonProgress) {
-    const next = { ...progress, [name]: entry };
-    setProgress(next);
-    setStorageAvailable(saveTutorialProgress(storeId, next));
+  function focusPractice() {
+    if (!active) return;
+    if (target.current?.isConnected && target.current.matches(step?.selector ?? "[data-course-no-target]")) { locate(target.current, true); return; }
+    persist({ ...active, minimized: true });
+    const workspace = inDialog ? portal : document.getElementById("vendor-workspace-content");
+    if (workspace && !workspace.hasAttribute("tabindex")) workspace.setAttribute("tabindex", "-1");
+    workspace?.focus({ preventScroll: true });
   }
+
+  function tryPractice() {
+    if (!active || !step) return;
+    const url = courseWorkspaceFor(route, active.name, index);
+    if (url && !(found && target.current?.isConnected)) {
+      openPractice(url, true);
+      return;
+    }
+    focusPractice();
+  }
+
+  useEffect(() => {
+    const wanted = requestedFocus.current;
+    if (!academy || !active || !wanted || !tutorialRouteMatches(route, wanted)) return;
+    const frame = requestAnimationFrame(() => {
+      requestedFocus.current = null;
+      focusPractice();
+    });
+    return () => cancelAnimationFrame(frame);
+    // The request is fulfilled on arrival, not by re-rendering the same step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [academy, active?.stepId, route, found]);
 
   function openWorkspace(destination: string) {
     setNavigation(false);
@@ -234,31 +325,47 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   }
 
   return <>
-    {library && <TutorialLibrary onClose={() => setLibrary(false)} onProgress={updateCourseProgress} progress={progress} storageAvailable={storageAvailable}/>}
-    {active && definition && step && portal && !library && createPortal(<aside ref={panel} className={`${s.coach} ${active.minimized ? s.compact : ""} ${inDialog ? s.inDialog : ""}`} aria-label={`${definition.label} guided lesson`} onKeyDown={event => { if (event.key === "Escape" && !inDialog) { event.preventDefault(); pause(); } }}>
-      <header className={s.header}><span><Compass size={18}/> LINKWE · LEARN BY DOING</span><button type="button" onClick={pause} aria-label="Pause and close lesson"><X size={20}/></button></header>
-      {active.minimized ? <button ref={resumeButton} type="button" className={s.resume} onClick={() => persist({ ...active, minimized: false })}><span><small>STEP {index + 1} OF {definition.steps.length}</small><strong>{step.title}</strong></span><span>Guide <BookOpen size={18}/></span></button> : <>
-        <div className={s.meta}><button type="button" onClick={() => setLibrary(true)}><ArrowLeft size={14}/> All lessons</button><span>{reviewed.length}/{definition.steps.length} reviewed</span></div>
+    {library && <TutorialLibrary onClose={() => setLibrary(false)} onStartLesson={name => start(name, true, true)} progress={progress} storageAvailable={storageAvailable}/>}
+    {active && definition && step && portal && !library && createPortal(<aside ref={panel} data-course-companion className={`${s.coach} ${academy ? s.academy : ""} ${active.minimized ? s.compact : ""} ${inDialog ? s.inDialog : ""}`} aria-label={`${definition.label} guided lesson`} onKeyDown={event => { if (event.key === "Escape" && !inDialog) { event.preventDefault(); pause(); } }}>
+      <header className={s.header}><span><Compass size={18}/> {academy ? "LINKWE ACADEMY" : "LINKWE · LEARN BY DOING"}</span><button type="button" onClick={pause} aria-label="Pause and close lesson"><X size={20}/></button></header>
+      {active.minimized ? <button ref={resumeButton} type="button" className={s.resume} onClick={() => persist({ ...active, minimized: false })}><span><small>STEP {index + 1} OF {definition.steps.length}</small><strong>{academy ? step.where : step.title}</strong></span><span>{academy ? "Resume lesson" : "Guide"} <BookOpen size={18}/></span></button> : <>
+        <div className={s.meta}><button type="button" onClick={() => setLibrary(true)}><ArrowLeft size={14}/> All lessons</button><span>{academy ? `${reviewed.length} of ${definition.steps.length} steps reviewed` : `${reviewed.length}/${definition.steps.length} reviewed`}</span></div>
         <progress max={definition.steps.length} value={reviewed.length} aria-label="Reviewed lesson steps"/>
         <div ref={content} className={s.scroll}>
           <p className={s.lessonName}>{definition.label}</p>
           {finished ? <div ref={explanation} className={s.explanation}><h2 ref={heading} tabIndex={-1}>{reviewed.length === definition.steps.length ? "Lesson reviewed." : "Keep your place. Come back anytime."}</h2><p>{definition.outcome}</p><p>{reviewed.length === definition.steps.length ? "You have reviewed every step. Check the real workspace for the result of any actions you took." : `${definition.steps.length - reviewed.length} steps still need your review. You can return to them below.`}</p><button className={s.primary} onClick={() => { setFinished(false); move(Math.max(0, definition.steps.findIndex(item => !reviewed.includes(item.id)))); }}>Review steps <ArrowRight size={16}/></button></div> : <div ref={explanation} className={s.explanation}>
-            <span className={s.eyebrow}>STEP {index + 1} · {step.where}</span><h2 ref={heading} tabIndex={-1}>{step.title}</h2><p>{step.body}</p>
+            <span className={s.eyebrow}>STEP {index + 1} OF {definition.steps.length}</span><h2 ref={heading} tabIndex={-1}>{step.title}</h2><p>{courseView?.lead ?? step.body}</p>
+            {academy && courseView?.more && <details className={s.details}><summary>More about this step</summary><p>{courseView.more}</p></details>}
             {step.note && <p className={s.note}>{step.note}</p>}
-            <div className={s.work}>
-              {found ? <button type="button" className={s.primary} onClick={locate}><LocateFixed size={17}/> Work on this step <ArrowRight size={16}/></button> : <>
+            {academy ? <>
+              {!found && !practiceSwitch && <p className={s.practiceHint}>{step.fallback}</p>}
+              {practiceSwitch && <div className={s.navigation} role="group" aria-label="Switch workspace">
+                <p>Save any unfinished work first. Switching workspaces can discard unsaved entries.</p>
+                <div><button type="button" onClick={() => {
+                  editedWorkspace.current = null;
+                  requestedFocus.current = practiceSwitch;
+                  setPracticeSwitch(null);
+                  router.push(practiceSwitch);
+                }}>Switch workspace</button><button type="button" onClick={() => setPracticeSwitch(null)}>Stay here</button></div>
+              </div>}
+            </> : <div className={s.work}>
+              {found ? <button type="button" className={s.primary} onClick={() => locate()}><LocateFixed size={17}/> Work on this step <ArrowRight size={16}/></button> : <>
                 <p className={s.missing}>{sameDestination || step.within && pathname.startsWith(step.within) ? step.fallback : `This step is in ${step.where}. Open the matching workspace when you are ready.`}</p>
                 {!sameDestination && !found && !(step.within && pathname.startsWith(step.within)) && <button type="button" className={s.primary} onClick={() => setNavigation(true)}>Open {step.route ? step.where : definition.workspace}<ArrowRight size={16}/></button>}
               </>}
               {navigation && <div className={s.navigation} role="group" aria-label="Leave this workspace"><p>Save any unfinished form first. Opening this destination can discard unsaved entries. Your lesson position will stay.</p><code>{destination}</code><div><button type="button" onClick={() => openWorkspace(destination)}>Open workspace</button><button type="button" onClick={() => setNavigation(false)}>Stay here</button></div></div>}
-            </div>
+            </div>}
             <div className={s.check}><Check size={17}/><p><strong>Check before moving on</strong>{step.check}</p></div>
             <details className={s.details}><summary>Before you start & plan access</summary><p>{definition.prepare}</p><p>{definition.access}</p></details>
             <details className={s.details}><summary>Something missing or not saving?</summary><p>{step.fallback}</p><p>{definition.troubleshooting}</p></details>
           </div>}
         </div>
+        {academy && !finished && <div className={s.practiceBar}>
+          <div className={s.practiceTarget}><span>WORKSPACE FIELD</span><strong>{step.where}</strong></div>
+          <button type="button" className={s.primary} onClick={tryPractice}><LocateFixed size={16}/> Try it out</button>
+        </div>}
         <div className={s.actions}>
-          {!finished && <><div className={s.stepActions}><button type="button" disabled={index === 0} onClick={() => move(index - 1)} aria-label="Previous lesson step"><ArrowLeft size={18}/></button><button type="button" className={s.primary} onClick={() => move(index + 1, true)}>{index === definition.steps.length - 1 ? "Reviewed · Finish" : "Reviewed · Next"}<Check size={16}/></button><button type="button" disabled={index === definition.steps.length - 1} onClick={() => move(index + 1)} aria-label="Skip to next step"><ArrowRight size={18}/></button></div></>}
+          {!finished && <><div className={s.stepActions}><button type="button" disabled={index === 0} onClick={() => move(index - 1)} aria-label="Previous lesson step"><ArrowLeft size={18}/></button><button type="button" className={s.primary} onClick={() => move(index + 1, true)}>{academy ? index === definition.steps.length - 1 ? "Mark reviewed" : "Mark reviewed & continue" : index === definition.steps.length - 1 ? "Reviewed · Finish" : "Reviewed · Next"}<Check size={16}/></button><button type="button" disabled={index === definition.steps.length - 1} onClick={() => move(index + 1)} aria-label="Skip to next step"><ArrowRight size={18}/></button></div></>}
           <label className={s.stepPicker}>Jump to a step<select value={index} onChange={event => { setFinished(false); move(Number(event.target.value)); }}>{definition.steps.map((item, i) => <option key={item.id} value={i}>{reviewed.includes(item.id) ? "✓ " : ""}{i + 1}. {item.title}</option>)}</select></label>
           <div className={s.bottom}><button type="button" onClick={minimize}><ChevronDown size={17}/> Minimize guide</button><span role="status">{storageAvailable ? "Learning progress saved" : "Progress is not saved in this browser"}</span></div>
           <p className={s.saved}>Form entries save separately. You control every real action.</p>
