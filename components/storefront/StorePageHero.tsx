@@ -1,3 +1,4 @@
+import AcademyCourseBadge from "@/components/storefront/AcademyCourseBadge";
 import Link from "next/link";
 import { Manrope } from "next/font/google";
 import { ArrowLeft, ArrowUpRight, MapPin, ShieldCheck, Star } from "lucide-react";
@@ -15,10 +16,10 @@ const storeDisplay = Manrope({ subsets: ["latin"], variable: "--font-store-displ
 type Props = {
   store: { id: string; name: string; slug: string; tagline: string | null; logoUrl: string | null; coverPhotoUrl: string | null; categoryId: string; region: string; latitude?: number | null; longitude?: number | null; address?: string | null; };
   initials: string; canEditStore: boolean; isLoggedIn: boolean; initialFollowing: boolean;
-  averageRating: number; reviewCount: number; isVerified?: boolean; serviceFirst?: boolean;
+  averageRating: number; reviewCount: number; isVerified?: boolean; courseCertified?: boolean; serviceFirst?: boolean;
   spotlight?: StorefrontListing; preview?: boolean; basePath?: string;
 };
-export default function StorePageHero({ store, initials, canEditStore, isLoggedIn, initialFollowing, averageRating, reviewCount, isVerified, serviceFirst = false, spotlight, preview = false, basePath }: Props) {
+export default function StorePageHero({ store, initials, canEditStore, isLoggedIn, initialFollowing, averageRating, reviewCount, isVerified, courseCertified, serviceFirst = false, spotlight, preview = false, basePath }: Props) {
   const path = basePath ?? `/store/${store.slug}`;
   const location = getStoreLocation(store);
   const category = catalogueCategoryLabel("stores",store.categoryId);
@@ -45,6 +46,7 @@ export default function StorePageHero({ store, initials, canEditStore, isLoggedI
             <div className={styles.storeMeta}>
               {store.region && <a href={location.directionsHref} target="_blank" rel="noopener noreferrer" aria-label={`Get directions to ${store.name} from the store introduction`}><MapPin size={15} aria-hidden />{getRegionLabel(store.region)}</a>}
               {isVerified && <span className={styles.verified}><ShieldCheck size={15} aria-hidden />Verified business</span>}
+              {courseCertified && <AcademyCourseBadge prominent/>}
               {reviewCount > 0 && <span><Star size={14} aria-hidden />{averageRating.toFixed(1)} · {reviewCount} reviews</span>}
             </div>
           </div>

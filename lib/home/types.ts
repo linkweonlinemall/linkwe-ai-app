@@ -15,6 +15,7 @@ export type HomeItem = {
 };
 
 export type HomeStore = {
+  courseCertified?: boolean;
   id: string;
   name: string;
   href: string;

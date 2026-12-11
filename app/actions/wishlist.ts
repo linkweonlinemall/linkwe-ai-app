@@ -1,4 +1,5 @@
 "use server";
+import { academyBadgeSelect, hasAcademyBadge } from "@/lib/store/academy-badge";
 
 import { revalidatePath } from "next/cache";
 
@@ -145,6 +146,8 @@ export async function getSavedStores() {
           coverPhotoUrl: true,
           region: true,
           status: true,
+          academyCourse: academyBadgeSelect,
+          ownerId: true,
           _count: { select: { products: { where: { isPublished: true, isArchived: false } } } },
         },
       },
@@ -152,5 +155,5 @@ export async function getSavedStores() {
     orderBy: { createdAt: "desc" },
   });
 
-  return saved;
+  return saved.map(({ store: { ownerId, academyCourse, ...store }, ...entry }) => ({...entry, store: {...store, courseCertified: store.status === "ACTIVE" && hasAcademyBadge(ownerId, academyCourse)}}));
 }

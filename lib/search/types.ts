@@ -40,6 +40,7 @@ export type SearchServiceResult = {
 };
 
 export type SearchStoreResult = {
+  courseCertified?: boolean;
   type: "store";
   id: string;
   name: string;

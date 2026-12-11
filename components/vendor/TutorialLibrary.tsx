@@ -9,6 +9,8 @@ import { learningPaths, tutorialCatalog, tutorialCategories, type TutorialName }
 import { matchingTutorials } from "@/lib/vendor/tutorial-navigation";
 import { type TutorialProgress } from "@/lib/vendor/tutorial-progress";
 import { animateTutorialElement, cancelTutorialMotion, tutorialMotion } from "@/lib/vendor/tutorial-motion";
+import AcademyCourseBadge from "@/components/storefront/AcademyCourseBadge";
+import { ACADEMY_STEP_KEYS, academyLessonReviews, type AcademyStatus } from "@/lib/vendor/academy-certification";
 import AddProductStarterLesson from "./AddProductStarterLesson";
 import GuidedProductForm from "./GuidedProductForm";
 import s from "./tutorial-course.module.css";
@@ -28,10 +30,11 @@ type Props = {
   onStartLesson: (name: TutorialName) => void;
   progress: TutorialProgress;
   storageAvailable: boolean;
+  certification: AcademyStatus | null;
 };
 
 export default function TutorialLibrary({
-  onClose, onStartLesson, progress, storageAvailable,
+  onClose, onStartLesson, progress, storageAvailable, certification,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const first = useRef<HTMLButtonElement>(null);
@@ -84,7 +87,9 @@ export default function TutorialLibrary({
 
   useEffect(() => { if (confirmExit) stayButton.current?.focus(); }, [confirmExit]);
 
-  const completed = Object.values(progress).filter(entry => entry?.complete).length;
+  const completed = certification
+    ? Object.entries(tutorialCatalog).filter(([name, lesson]) => academyLessonReviews(certification, name).length === lesson.steps.length).length
+    : Object.values(progress).filter(entry => entry?.complete).length;
   const total = Object.keys(tutorialCatalog).length;
   const resume = (Object.entries(progress) as [TutorialName, NonNullable<TutorialProgress[TutorialName]>][])
     .filter(([, entry]) => !entry.complete).sort((a, b) => b[1].updatedAt - a[1].updatedAt)[0];
@@ -120,17 +125,21 @@ export default function TutorialLibrary({
 
   function statusOf(name: TutorialName) {
     const saved = progress[name], lesson = tutorialCatalog[name];
+    if (certification) {
+      const count = academyLessonReviews(certification, name).length;
+      return count === lesson.steps.length ? "Reviewed" : count ? `${count}/${lesson.steps.length} reviewed` : lesson.duration;
+    }
     if (saved?.complete) return "Reviewed";
     if (saved?.reviewed.length) return `${saved.reviewed.length}/${lesson.steps.length} reviewed`;
     return saved ? "Started" : lesson.duration;
   }
 
   function catalogCard(name: TutorialName) {
-    const lesson = tutorialCatalog[name], saved = progress[name];
+    const lesson = tutorialCatalog[name], reviewed = statusOf(name) === "Reviewed";
     return (
       <li key={name}>
         <button className={s.card} type="button" data-course-card={name} onClick={() => onStartLesson(name)}>
-          <span className={s.catalogIcon}>{saved?.complete ? <Check size={18} aria-hidden="true"/> : <BookOpen size={18} aria-hidden="true"/>}</span>
+          <span className={s.catalogIcon}>{reviewed ? <Check size={18} aria-hidden="true"/> : <BookOpen size={18} aria-hidden="true"/>}</span>
           <span className={s.cardTitle}>{lesson.label}</span>
           <span className={s.cardDescription}>{lesson.description}</span>
           <span className={s.cardFoot}><span>{statusOf(name)}</span><ArrowRight size={17} aria-hidden="true"/></span>
@@ -163,6 +172,21 @@ export default function TutorialLibrary({
               {!storageAvailable && <small>Progress can’t be stored in this browser.</small>}
             </div>
           </div>
+
+          <section className={s.certificate} aria-label="LinkWe course certification">
+            <div>
+              {certification?.certified ? <AcademyCourseBadge/> : <h3>Earn your LinkWe course badge</h3>}
+              <p>{certification?.certified
+                ? "Your badge appears on your public storefront and store cards."
+                : "Review every step across all 36 lessons to earn a badge on your storefront and store cards."}</p>
+              {!certification?.certified && <small>Earlier browser-only reviews don’t count toward the badge. You don’t have to publish a listing to earn it.</small>}
+            </div>
+            {certification && !certification.certified && <div className={s.certificateCount}>
+              <strong>{certification.reviewedSteps.length} of {ACADEMY_STEP_KEYS.length}</strong>
+              <span>steps recorded</span>
+              <progress value={certification.reviewedSteps.length} max={ACADEMY_STEP_KEYS.length} aria-label="Certification steps recorded"/>
+            </div>}
+          </section>
 
           <section className={s.body} aria-label="Recommended lessons">
             <div className={s.sectionHeading}>

@@ -270,6 +270,7 @@ model CourierLocation {
 }
 
 model Store {
+  academyCourse StoreAcademyCourse?
   stockAdjustments StockAdjustment[]
   creationGuides GuidedCreationPlan[]
   coupons StoreCoupon[]
@@ -343,6 +344,18 @@ model Store {
 
   @@index([slug])
   @@map("stores")
+}
+
+/// A store owner's course reviews and the resulting public completion credential.
+model StoreAcademyCourse {
+  storeId       String    @id @map("store_id")
+  ownerId       String    @map("owner_id")
+  courseVersion Int       @map("course_version")
+  reviewedSteps String[]  @default([]) @map("reviewed_steps")
+  certifiedAt   DateTime? @map("certified_at")
+  store         Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@map("store_academy_courses")
 }
 
 /// Manual listing setup guidance. Does not create listings or consume AI credits.

@@ -1,3 +1,4 @@
+import { academyBadgeSelect, hasAcademyBadge } from "@/lib/store/academy-badge";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -87,6 +88,7 @@ export default async function PublicStorePage({ params }: Props) {
     select: {
       id: true,
       ownerId: true,
+      academyCourse: academyBadgeSelect,
       name: true,
       slug: true,
       tagline: true,
@@ -225,6 +227,8 @@ export default async function PublicStorePage({ params }: Props) {
     },
     select: {
       id: true,
+      ownerId: true,
+      academyCourse: academyBadgeSelect,
       name: true,
       slug: true,
       logoUrl: true,
@@ -249,6 +253,7 @@ export default async function PublicStorePage({ params }: Props) {
   const isVerified =
     store.status === "ACTIVE" && store.owner.idVerificationStatus === "APPROVED";
 
+  const { academyCourse, ...publicTabsStore } = store;
   const averageRating = reviewData?.average ?? 0;
   const reviewCount = reviewData?.count ?? 0;
 
@@ -288,6 +293,7 @@ export default async function PublicStorePage({ params }: Props) {
           averageRating={averageRating}
           reviewCount={reviewCount}
           isVerified={isVerified}
+          courseCertified={isStoreSellable(store) && hasAcademyBadge(store.ownerId, academyCourse)}
           serviceFirst={products.length === 0 && services.length > 0}
           spotlight={products[0] ?? services[0]}
         />
@@ -304,7 +310,7 @@ export default async function PublicStorePage({ params }: Props) {
 
       <Suspense fallback={<div className="min-h-[40vh] bg-[#F7F5F2]" />}>
         <StorefrontTabs
-          store={store}
+          store={publicTabsStore}
           storeId={store.id}
           initialSaved={isSaved}
           followerCount={store._count.savedBy}
@@ -314,7 +320,7 @@ export default async function PublicStorePage({ params }: Props) {
           events={events.map(event => ({ ...event, startDate: event.startDate.toISOString() }))}
           partnerItems={partnerItems}
           timelinePosts={JSON.parse(JSON.stringify(timelinePosts))}
-          relatedStores={relatedStores}
+          relatedStores={relatedStores.map(({ ownerId, academyCourse, ...related }) => ({ ...related, courseCertified: hasAcademyBadge(ownerId, academyCourse) }))}
           openingHours={openingHours}
           socialLinks={socialLinks}
           hasSocialLinks={hasSocialLinks}
