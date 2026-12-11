@@ -1,0 +1,8 @@
+# Rex monthly allowance rollout
+
+- Growth and Pro monthly included uses are halved. Starter/Services' one-time welcome gift, plan prices, commissions, and purchased top-up units and balances are unchanged.
+- Pro public copy says "Over 3× Growth’s monthly Rex usage." The comparison is true before and after the change for the plans being compared. Do not claim faster responses. Current customers may temporarily be in different allowance cycles during the rollout.
+- Exact included counts are not displayed or sent to the vendor UI. The usage meter receives only percentage remaining; purchased top-ups are separate and the purchase screen still describes the actual pack quantities.
+- Before enabling the change, notify existing paid vendors of the reduction and when it will affect them. No notification is sent by this patch. Then set `REX_INCLUDED_USAGE_START_ON` to the agreed UTC calendar date in the appropriate environment and build/deploy. When unset or invalid, metering retains the previous included allowances. Each new allowance applies only to periods whose existing metering start is on or after the scheduled date; existing counters and reset anchors are unchanged.
+- To defer the rollout, explicitly set the override to a blank string. Blank or invalid overrides retain legacy allowance amounts without changing counters or purchased top-up balances. An unset override uses the shipped schedule.
+- Unit verification: `node --test scripts/test-rex-allowance-policy.cjs scripts/test-rex-sonnet.cjs`. The change adds no database migration and is independent from the staged Academy seal.

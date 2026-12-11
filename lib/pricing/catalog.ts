@@ -14,7 +14,7 @@ export const PUBLIC_PLANS = (["STARTER", "SERVICES", "GROWTH", "PRO"] as const).
     productCommission: `${getCommissionRate("product", id) * 100}%`,
     serviceCommission: `${getCommissionRate("service", id) * 100}%`,
     ticketCommission: `${TICKET_COMMISSION_RATE * 100}%`,
-    rex: id === "PRO" ? "Rex maximum monthly capacity" : id === "GROWTH" ? "Rex expanded monthly capacity" : "Rex welcome access · one-time gift",
+    rex: id === "PRO" ? "Over 3× Growth’s monthly Rex usage" : id === "GROWTH" ? "Monthly Rex usage for listings and store tasks" : "Rex welcome access · one-time gift",
     timeline: id === "GROWTH" || id === "PRO",
     liveStock: id === "PRO",
   };

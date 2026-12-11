@@ -130,8 +130,7 @@ export default function VendorAIAssistantPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [attachedPreviews, setAttachedPreviews] = useState<string[]>([])
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null)
-  const [aiRemaining, setAiRemaining] = useState<number | null>(null)
-  const [aiAllowance, setAiAllowance] = useState<number | null>(null)
+  const [aiRemainingPercent, setAiRemainingPercent] = useState<number | null>(null)
   const [aiTopupRemaining, setAiTopupRemaining] = useState(0)
   const [aiLifetime, setAiLifetime] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -152,8 +151,7 @@ export default function VendorAIAssistantPage() {
       setAllowed(true)
       void getMyAIUsage().then((usage) => {
         if (usage.ok) {
-          setAiAllowance(usage.allowance)
-          setAiRemaining(usage.remaining)
+          setAiRemainingPercent(usage.remainingPercent)
           setAiTopupRemaining(usage.topupRemaining)
           setAiLifetime(usage.lifetime)
         }
@@ -438,7 +436,7 @@ export default function VendorAIAssistantPage() {
           const errText =
             errBody.error ??
             "You've used all your AI uses for this period."
-          setAiRemaining(0)
+          setAiRemainingPercent(0)
           setMessages((prev) =>
             prev.map((m) =>
               m.id === assistantId ? { ...m, content: errText } : m
@@ -464,7 +462,7 @@ export default function VendorAIAssistantPage() {
               const p = JSON.parse(data) as {
                 text?: string
                 error?: string
-                aiRemaining?: number
+                aiRemainingPercent?: number
                 aiTopupRemaining?: number
                 productId?: string
                 focusProductId?: string
@@ -474,8 +472,8 @@ export default function VendorAIAssistantPage() {
                   images: string[]
                 }
               }
-              if (typeof p.aiRemaining === "number") {
-                setAiRemaining(p.aiRemaining)
+              if (typeof p.aiRemainingPercent === "number") {
+                setAiRemainingPercent(p.aiRemainingPercent)
               }
               if (typeof p.aiTopupRemaining === "number") setAiTopupRemaining(p.aiTopupRemaining)
               if (p.galleryUpdate?.images?.length) {
@@ -709,7 +707,7 @@ export default function VendorAIAssistantPage() {
             <p className="mt-0.5 hidden text-[10px] leading-tight text-zinc-400 min-[390px]:block sm:text-[11px]">
               YOUR BUSINESS, WITH BACKUP
             </p>
-            <div className="mt-2"><RexUsageMeter allowance={aiAllowance} remaining={aiRemaining} topupRemaining={aiTopupRemaining} lifetime={aiLifetime}/></div>
+            <div className="mt-2"><RexUsageMeter remainingPercent={aiRemainingPercent} topupRemaining={aiTopupRemaining} lifetime={aiLifetime}/></div>
           </div>
           <Link
             href="/dashboard/vendor"

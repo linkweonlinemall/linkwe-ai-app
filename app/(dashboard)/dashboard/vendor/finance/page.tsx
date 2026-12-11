@@ -91,9 +91,8 @@ export default async function VendorFinancePage() {
         payoutRequests={store.payoutRequests}
         subscriptionPlan={store.subscriptionPlan}
         subscriptionStatus={store.subscriptionStatus}
-        aiUsed={aiUsage.used}
-        aiAllowance={aiUsage.allowance}
-        aiRemaining={aiUsage.remaining}
+        rexChangeNoticeDate={aiUsage.changeNoticeDate}
+        aiRemainingPercent={aiUsage.remainingPercent}
         topupRemaining={aiUsage.topupRemaining}
         subPaidThisPeriod={subPaidThisPeriod}
         isCardBilled={!!store.wipayTrustedCardId}

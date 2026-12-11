@@ -809,7 +809,7 @@ export async function POST(req: NextRequest) {
       headers: { "Content-Type": "application/json" },
     })
   }
-  const aiRemainingToSend = usage.remaining
+  const aiRemainingPercent = usage.remainingPercent
   const refreshedCredits = await prisma.store.findUnique({ where: { id: store.id }, select: { aiTopupCreditsRemaining: true } })
   const lastUserText = incomingContentText(last.content!)
 
@@ -835,8 +835,8 @@ export async function POST(req: NextRequest) {
         controller.enqueue(encoder.encode(`data: ${data}\n\n`))
       }
 
-      if (aiRemainingToSend !== undefined) {
-        send(JSON.stringify({ aiRemaining: aiRemainingToSend, aiTopupRemaining: refreshedCredits?.aiTopupCreditsRemaining ?? 0 }))
+      if (aiRemainingPercent !== undefined) {
+        send(JSON.stringify({ aiRemainingPercent, aiTopupRemaining: refreshedCredits?.aiTopupCreditsRemaining ?? 0 }))
       }
 
       let galleryUpdateSent = false

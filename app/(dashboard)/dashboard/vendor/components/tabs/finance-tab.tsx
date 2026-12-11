@@ -102,9 +102,8 @@ type Props = {
   payoutRequests: PayoutRequest[];
   subscriptionPlan: string;
   subscriptionStatus: string;
-  aiUsed: number;
-  aiAllowance: number;
-  aiRemaining: number;
+  rexChangeNoticeDate: string | null;
+  aiRemainingPercent: number;
   topupRemaining: number;
   subPaidThisPeriod: boolean;
   isCardBilled: boolean;
@@ -134,8 +133,8 @@ export default function FinanceTab({
   payoutRequests,
   subscriptionPlan,
   subscriptionStatus,
-  aiAllowance,
-  aiRemaining,
+  rexChangeNoticeDate,
+  aiRemainingPercent,
   topupRemaining,
   subPaidThisPeriod,
   isCardBilled,
@@ -413,7 +412,10 @@ export default function FinanceTab({
             </p>
           ) : null}
           <p className="text-sm text-zinc-600 mb-3">Product commission: {productCommissionPct}%</p>
-          <div className="rounded-xl bg-[#174766] p-4 mb-3"><RexUsageMeter allowance={aiAllowance} remaining={aiRemaining} topupRemaining={topupRemaining} lifetime={plan === "STARTER" || plan === "SERVICES"}/></div>
+          <div className="rounded-xl bg-[#174766] p-4 mb-3"><RexUsageMeter remainingPercent={aiRemainingPercent} topupRemaining={topupRemaining} lifetime={plan === "STARTER" || plan === "SERVICES"}/></div>
+          {rexChangeNoticeDate && <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950">
+            Your included monthly Rex usage will be lower from your first allowance reset on or after {new Date(`${rexChangeNoticeDate}T00:00:00Z`).toLocaleDateString("en-TT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. Your current allowance and purchased top-ups are unchanged.
+          </p>}
           <AITopupCheckout topupRemaining={topupRemaining} />
           <div className="my-4 rounded-xl border border-sky-100 bg-white p-3">
             <h3 className="text-sm font-bold text-sky-950">{LIVE_STOCK_COPY.benefit}</h3>
@@ -579,7 +581,7 @@ export default function FinanceTab({
               {(plan === "SERVICES" || plan === "GROWTH") && <div className="mt-4 grid gap-3 border-t border-zinc-200 pt-4 sm:grid-cols-2">
                 {(plan === "SERVICES" ? ["GROWTH", "PRO"] as const : ["PRO"] as const).map(target => <div key={target} className="rounded-xl border border-sky-100 bg-white p-3">
                   <h3 className="text-sm font-bold text-sky-950">{target === "GROWTH" ? "Growth · TT$300/month" : "Pro · TT$500/month"}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-600">{target === "GROWTH" ? "More listings, expanded Rex capacity and no service commission." : "Unlimited listings, maximum Rex capacity and no product or service commission. Live Stock Update and QR stock scanning while Pro is active."}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-zinc-600">{target === "GROWTH" ? "More listings, expanded Rex capacity and no service commission." : "Unlimited listings, over 3× Growth’s monthly Rex usage and no product or service commission. Live Stock Update and QR stock scanning while Pro is active."}</p>
                   <p className="mt-2 text-xs text-zinc-500">Starts a new paid month at the full plan price.</p>
                   <div className="mt-3 flex flex-wrap gap-3 text-xs"><button type="button" disabled={subscribing || payingSubscription} onClick={() => void handleSubscribeByCard(target)} className="rounded-lg bg-[#0e4362] px-3 py-2 font-semibold text-white disabled:opacity-50">Upgrade with WiPay</button><button type="button" disabled={subscribing || payingSubscription} onClick={() => void handlePaySubscription(target)} className="font-semibold text-sky-900 underline disabled:opacity-50">Pay from balance</button></div>
                 </div>)}

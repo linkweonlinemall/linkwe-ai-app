@@ -123,8 +123,7 @@ export default function FloatingAIChat({ aiEnabled }: { aiEnabled: boolean }) {
   const [focusedProductId, setFocusedProductId] = useState<string | null>(null)
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null)
   const [attachedPreviews, setAttachedPreviews] = useState<string[]>([])
-  const [aiRemaining, setAiRemaining] = useState<number | null>(null)
-  const [aiAllowance, setAiAllowance] = useState<number | null>(null)
+  const [aiRemainingPercent, setAiRemainingPercent] = useState<number | null>(null)
   const [aiTopupRemaining, setAiTopupRemaining] = useState(0)
   const [aiLifetime, setAiLifetime] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -135,8 +134,7 @@ export default function FloatingAIChat({ aiEnabled }: { aiEnabled: boolean }) {
       getVendorChats("vendor").then(setChatList)
       void getMyAIUsage().then((r) => {
         if (r.ok) {
-          setAiAllowance(r.allowance)
-          setAiRemaining(r.remaining)
+          setAiRemainingPercent(r.remainingPercent)
           setAiTopupRemaining(r.topupRemaining)
           setAiLifetime(r.lifetime)
         }
@@ -325,7 +323,7 @@ export default function FloatingAIChat({ aiEnabled }: { aiEnabled: boolean }) {
           const errBody = (await res.json().catch(() => ({}))) as {
             error?: string
           }
-          setAiRemaining(0)
+          setAiRemainingPercent(0)
           setMessages((prev) => [
             ...prev,
             {
@@ -370,7 +368,7 @@ export default function FloatingAIChat({ aiEnabled }: { aiEnabled: boolean }) {
                 focusEventId?: string
                 text?: string
                 error?: string
-                aiRemaining?: number
+                aiRemainingPercent?: number
                 aiTopupRemaining?: number
                 galleryUpdate?: {
                   productId: string
@@ -378,8 +376,8 @@ export default function FloatingAIChat({ aiEnabled }: { aiEnabled: boolean }) {
                 }
                 eventGalleryUpdate?: { eventId: string }
               }
-              if (typeof parsed.aiRemaining === "number") {
-                setAiRemaining(parsed.aiRemaining)
+              if (typeof parsed.aiRemainingPercent === "number") {
+                setAiRemainingPercent(parsed.aiRemainingPercent)
               }
               if (typeof parsed.aiTopupRemaining === "number") setAiTopupRemaining(parsed.aiTopupRemaining)
               if (parsed.productId) {
@@ -488,7 +486,7 @@ export default function FloatingAIChat({ aiEnabled }: { aiEnabled: boolean }) {
                   aria-hidden
                 />
               </div>
-              <RexUsageMeter allowance={aiAllowance} remaining={aiRemaining} topupRemaining={aiTopupRemaining} lifetime={aiLifetime} compact/>
+              <RexUsageMeter remainingPercent={aiRemainingPercent} topupRemaining={aiTopupRemaining} lifetime={aiLifetime} compact/>
             </div>
             <div className="flex items-center gap-2">
               <a

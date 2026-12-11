@@ -1,4 +1,5 @@
 import { getCurrentPeriodKey } from "@/lib/finance/ai-usage-period";
+import { getRexIncludedUsagePolicy, rexIncludedRemainingPercent } from "@/lib/finance/rex-allowance-policy";
 import { getStorePlan } from "@/lib/finance/store-plan";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
@@ -16,13 +17,7 @@ function usagePolicy(store: AIUsageStoreInput) {
     subscriptionPlan: store.subscriptionPlan,
     subscriptionStatus: store.subscriptionStatus,
   });
-  if (plan === "STARTER" || plan === "SERVICES") {
-    return { allowance: limits.aiLifetimeGiftAllowance, periodKey: "starter-lifetime" };
-  }
-  return {
-    allowance: limits.aiMonthlyAllowance,
-    periodKey: getCurrentPeriodKey(store.planRenewsAt),
-  };
+  return getRexIncludedUsagePolicy(plan, limits, store.planRenewsAt, process.env.REX_INCLUDED_USAGE_START_ON);
 }
 
 export async function getAIUsageState(
@@ -33,8 +28,10 @@ export async function getAIUsageState(
   remaining: number;
   periodKey: string;
   topupRemaining: number;
+  changeNoticeDate: string | null;
+  remainingPercent: number;
 }> {
-  const { allowance, periodKey } = usagePolicy(store);
+  const { allowance, periodKey, changeNoticeDate } = usagePolicy(store);
 
   const row = await prisma.aIUsage.findUnique({
     where: {
@@ -44,20 +41,23 @@ export async function getAIUsageState(
   });
 
   const used = row?.count ?? 0;
+  const remaining = Math.max(0, allowance - used);
 
   return {
     allowance,
     used,
-    remaining: Math.max(0, allowance - used),
+    remaining,
+    remainingPercent: rexIncludedRemainingPercent(allowance, remaining),
     periodKey,
     topupRemaining: store.aiTopupCreditsRemaining,
+    changeNoticeDate,
   };
 }
 
 export async function consumeAIUse(
   store: AIUsageStoreInput,
 ): Promise<
-  | { ok: true; remaining: number; usedTopup?: true }
+  | { ok: true; remainingPercent: number; usedTopup?: true }
   | { ok: false; reason: string; allowance: number; used: number }
 > {
   const { allowance, periodKey } = usagePolicy(store);
@@ -76,14 +76,14 @@ export async function consumeAIUse(
         where: { storeId_periodKey: { storeId: store.id, periodKey } },
         select: { count: true },
       });
-      return { ok: true, remaining: Math.max(0, allowance - updated.count) };
+      return { ok: true, remainingPercent: rexIncludedRemainingPercent(allowance, allowance - updated.count) };
     }
 
     try {
       await prisma.aIUsage.create({
         data: { storeId: store.id, periodKey, count: 1 },
       });
-      return { ok: true, remaining: allowance - 1 };
+      return { ok: true, remainingPercent: rexIncludedRemainingPercent(allowance, allowance - 1) };
     } catch (error) {
       if (
         !(error instanceof Prisma.PrismaClientKnownRequestError) ||
@@ -103,7 +103,7 @@ export async function consumeAIUse(
           where: { storeId_periodKey: { storeId: store.id, periodKey } },
           select: { count: true },
         });
-        return { ok: true, remaining: Math.max(0, allowance - updated.count) };
+        return { ok: true, remainingPercent: rexIncludedRemainingPercent(allowance, allowance - updated.count) };
       }
     }
   }
@@ -114,7 +114,7 @@ export async function consumeAIUse(
   });
 
   if (spent.count === 1) {
-    return { ok: true, remaining: 0, usedTopup: true };
+    return { ok: true, remainingPercent: 0, usedTopup: true };
   }
 
   const row = await prisma.aIUsage.findUnique({
