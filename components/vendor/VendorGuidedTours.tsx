@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Compass, LocateFixed, X } from "lucide-react";
 import { tutorialCatalog, type TutorialName } from "@/lib/vendor/tutorial-catalog";
-import { isTutorialName, readActiveTutorial, readTutorialProgress, saveActiveTutorial, saveTutorialProgress, type ActiveTutorial, type TutorialProgress } from "@/lib/vendor/tutorial-progress";
+import { isTutorialName, readActiveTutorial, readTutorialProgress, saveActiveTutorial, saveTutorialProgress, type ActiveTutorial, type LessonProgress, type TutorialProgress } from "@/lib/vendor/tutorial-progress";
 import { tutorialDestination, tutorialPageAllowsTarget, tutorialRouteMatches } from "@/lib/vendor/tutorial-navigation";
 import { animateTutorialElement, cancelTutorialMotion, tutorialMotion } from "@/lib/vendor/tutorial-motion";
 import TutorialLibrary from "./TutorialLibrary";
@@ -221,6 +221,12 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
     if (oldTabIndex === null && focus === element) focus.addEventListener("blur", () => focus.removeAttribute("tabindex"), { once: true });
   }
 
+  function updateCourseProgress(name: TutorialName, entry: LessonProgress) {
+    const next = { ...progress, [name]: entry };
+    setProgress(next);
+    setStorageAvailable(saveTutorialProgress(storeId, next));
+  }
+
   function openWorkspace(destination: string) {
     setNavigation(false);
     setLibrary(false);
@@ -228,7 +234,7 @@ export default function VendorGuidedTours({ storeId }: { storeId: string }) {
   }
 
   return <>
-    {library && <TutorialLibrary onClose={() => setLibrary(false)} onStart={start} progress={progress} storageAvailable={storageAvailable}/>}
+    {library && <TutorialLibrary onClose={() => setLibrary(false)} onProgress={updateCourseProgress} progress={progress} storageAvailable={storageAvailable}/>}
     {active && definition && step && portal && !library && createPortal(<aside ref={panel} className={`${s.coach} ${active.minimized ? s.compact : ""} ${inDialog ? s.inDialog : ""}`} aria-label={`${definition.label} guided lesson`} onKeyDown={event => { if (event.key === "Escape" && !inDialog) { event.preventDefault(); pause(); } }}>
       <header className={s.header}><span><Compass size={18}/> LINKWE · LEARN BY DOING</span><button type="button" onClick={pause} aria-label="Pause and close lesson"><X size={20}/></button></header>
       {active.minimized ? <button ref={resumeButton} type="button" className={s.resume} onClick={() => persist({ ...active, minimized: false })}><span><small>STEP {index + 1} OF {definition.steps.length}</small><strong>{step.title}</strong></span><span>Guide <BookOpen size={18}/></span></button> : <>

@@ -9,10 +9,10 @@ const read = path => readFileSync(join(__dirname, "..", path), "utf8");
 test("the course keeps its home and distinct narrated intro, then opens the guided form in place", () => {
   const library = read("components/vendor/TutorialLibrary.tsx");
   assert.match(library, /course\.map/);
-  assert.match(library, /name === "add-product" \? setScreen\("product"\) : choose\(name\)/);
+  assert.match(library, /name === "add-product" \? setScreen\("product"\) : choose\(name, event\.currentTarget\)/);
   assert.match(library, /<AddProductStarterLesson onStartForm=\{\(\) => openGuide\(false\)\}/);
   assert.match(library, /<GuidedProductForm startAtDrafts=\{openDrafts\}/);
-  assert.match(library, /Browse all tutorials/);
+  assert.match(library, /Explore all lessons/);
   assert.match(library, /Keep editing/);
   assert.doesNotMatch(library, /Make it yours|Learn it\. Try it\./);
   const intro = read("components/vendor/AddProductStarterLesson.tsx");

@@ -7,8 +7,9 @@ import {
 } from "lucide-react";
 import { learningPaths, tutorialCatalog, tutorialCategories, type TutorialName } from "@/lib/vendor/tutorial-catalog";
 import { matchingTutorials } from "@/lib/vendor/tutorial-navigation";
-import { type TutorialProgress } from "@/lib/vendor/tutorial-progress";
+import { type LessonProgress, type TutorialProgress } from "@/lib/vendor/tutorial-progress";
 import { animateTutorialElement, cancelTutorialMotion, tutorialMotion } from "@/lib/vendor/tutorial-motion";
+import AcademyCourseLesson from "./AcademyCourseLesson";
 import AddProductStarterLesson from "./AddProductStarterLesson";
 import GuidedProductForm from "./GuidedProductForm";
 import s from "./tutorial-course.module.css";
@@ -19,19 +20,19 @@ const course = [
   { name: "photoStudio", title: "Improve a product photo", description: "Use Photo Studio to clean up a listing image.", Icon: Camera, tone: "plum" },
   { name: "products", title: "Manage your listings", description: "Find drafts, update stock and manage your products.", Icon: Layers3, tone: "olive" },
   { name: "orders", title: "Handle an order", description: "Check payment and get items ready for customers.", Icon: Package, tone: "blue" },
-  { name: "shipping", title: "Offer delivery or pickup", description: "Get your shipping and handover details ready.", Icon: Truck, tone: "rose" },
+  { name: "shipping", title: "Prepare deliveries and pickups", description: "Get physical orders ready for delivery or collection.", Icon: Truck, tone: "rose" },
 ] as const satisfies ReadonlyArray<{name: "add-product" | TutorialName; title: string; description: string; Icon: typeof Store; tone: string}>;
 
-type Screen = "home" | "product" | "guided-product" | "browse";
+type Screen = "home" | "product" | "guided-product" | "browse" | "lesson";
 type Props = {
   onClose: () => void;
-  onStart: (name: TutorialName, resume?: boolean) => void;
+  onProgress: (name: TutorialName, progress: LessonProgress) => void;
   progress: TutorialProgress;
   storageAvailable: boolean;
 };
 
 export default function TutorialLibrary({
-  onClose, onStart, progress, storageAvailable,
+  onClose, onProgress, progress, storageAvailable,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const first = useRef<HTMLButtonElement>(null);
@@ -43,13 +44,18 @@ export default function TutorialLibrary({
   const leaveAction = useRef<(() => void) | null>(null);
   const stayButton = useRef<HTMLButtonElement>(null);
   const screenId = useId();
+  const [selection, setSelection] = useState<TutorialName>("essentials");
+  const [lessonOrigin, setLessonOrigin] = useState<"home" | "browse">("home");
+  const selectedCard = useRef<string | null>(null);
+  const restoreCard = useRef(false);
   const [screen, setScreen] = useState<Screen>("home");
   const [query, setQuery] = useState("");
   const [openDrafts, setOpenDrafts] = useState(false);
   const [guideState, setGuideState] = useState({ dirty: false, busy: false });
   const [confirmExit, setConfirmExit] = useState(false);
+  const [openPaths, setOpenPaths] = useState<string[]>([]);
   const [category, setCategory] = useState("All lessons");
-  const [browseView, setBrowseView] = useState<"all" | "paths">("all");
+  const [browseView, setBrowseView] = useState<"all" | "paths">("paths");
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -71,13 +77,18 @@ export default function TutorialLibrary({
     const modal = dialog.current;
     if (!modal) return;
     modal.scrollTop = 0;
-    if (screen !== "home") {
+    const previousCard = restoreCard.current && [...modal.querySelectorAll<HTMLElement>("[data-course-card]")]
+      .find(card => card.dataset.courseCard === selectedCard.current);
+    if (previousCard) {
+      previousCard.focus();
+    } else if (screen !== "home") {
       screenHeading.current?.focus({ preventScroll: true });
     } else if (returnFocus.current === "product") {
       productCard.current?.focus({ preventScroll: true });
     } else if (returnFocus.current === "browse") {
       browseLink.current?.focus({ preventScroll: true });
     }
+    restoreCard.current = false;
     returnFocus.current = screen;
   }, [screen]);
 
@@ -117,7 +128,17 @@ export default function TutorialLibrary({
     setScreen("guided-product");
   }
 
-  function choose(name: TutorialName) { leave(() => onStart(name, Boolean(progress[name]))); }
+  function choose(name: TutorialName, target: HTMLElement) {
+    selectedCard.current = target.dataset.courseCard ?? null;
+    setSelection(name);
+    setLessonOrigin(screen === "browse" ? "browse" : "home");
+    setScreen("lesson");
+  }
+
+  function backToLessons() {
+    restoreCard.current = true;
+    setScreen(lessonOrigin);
+  }
 
   function statusOf(name: TutorialName) {
     const saved = progress[name], lesson = tutorialCatalog[name];
@@ -130,7 +151,7 @@ export default function TutorialLibrary({
     const lesson = tutorialCatalog[name], saved = progress[name];
     return (
       <li key={name}>
-        <button className={s.card} type="button" onClick={() => choose(name)}>
+        <button className={s.card} type="button" data-course-card={name} onClick={event => choose(name, event.currentTarget)}>
           <span className={s.catalogIcon}>{saved?.complete ? <Check size={18} aria-hidden="true"/> : <BookOpen size={18} aria-hidden="true"/>}</span>
           <span className={s.cardTitle}>{lesson.label}</span>
           <span className={s.cardDescription}>{lesson.description}</span>
@@ -158,7 +179,7 @@ export default function TutorialLibrary({
               <p className={s.lede}>Set up your shop, list what you sell and handle your first order.</p>
             </div>
             <div className={s.progressBox}>
-              <label htmlFor={`${screenId}-progress`}>YOUR TUTORIAL PROGRESS</label>
+              <label htmlFor={`${screenId}-progress`}>YOUR COURSE PROGRESS</label>
               <strong>{completed} <span>of {total} reviewed</span></strong>
               <progress id={`${screenId}-progress`} max={total} value={completed}/>
               {!storageAvailable && <small>Progress can’t be stored in this browser.</small>}
@@ -168,17 +189,17 @@ export default function TutorialLibrary({
           <section className={s.body} aria-label="Recommended lessons">
             <div className={s.sectionHeading}>
               <div><h3>Start here</h3><p>Six useful lessons for your first steps.</p></div>
-              <button ref={browseLink} type="button" className={s.textButton} onClick={() => setScreen("browse")}>Browse all tutorials <ArrowRight size={16} aria-hidden="true"/></button>
+              <button ref={browseLink} type="button" className={s.textButton} onClick={() => setScreen("browse")}>Explore all lessons <ArrowRight size={16} aria-hidden="true"/></button>
             </div>
-            {resume && <button className={s.resume} type="button" onClick={() => choose(resume[0])}>
+            {resume && <button className={s.resume} type="button" data-course-card="resume" onClick={event => choose(resume[0], event.currentTarget)}>
               <span>Continue: <strong>{tutorialCatalog[resume[0]].label}</strong></span><ArrowRight size={17} aria-hidden="true"/>
             </button>}
             <ol className={s.grid}>
               {course.map(({ name, title, description, Icon, tone }, index) =>
                 <li key={name}>
                   <button ref={name === "add-product" ? productCard : undefined}
-                    type="button" className={s.card} data-featured={name === "add-product"}
-                    onClick={() => name === "add-product" ? setScreen("product") : choose(name)}
+                    type="button" className={s.card} data-course-card={name} data-featured={name === "add-product"}
+                    onClick={event => name === "add-product" ? setScreen("product") : choose(name, event.currentTarget)}
                     aria-label={title}>
                     <span className={s.cardTop}>
                       <span className={s.courseIcon} data-tone={tone}><Icon size={23} aria-hidden="true"/></span>
@@ -199,8 +220,8 @@ export default function TutorialLibrary({
         </> : <section className={s.detail}>
           <button className={s.textButton} type="button"
             disabled={screen === "guided-product" && guideState.busy}
-            onClick={() => guardExit(() => setScreen(screen === "guided-product" ? "product" : "home"))}>
-            <ArrowLeft size={16} aria-hidden="true"/> {screen === "guided-product" ? "Back to lesson" : "Back to course"}
+            onClick={() => guardExit(() => screen === "lesson" ? backToLessons() : setScreen(screen === "guided-product" ? "product" : "home"))}>
+            <ArrowLeft size={16} aria-hidden="true"/> {screen === "guided-product" ? "Back to lesson" : screen === "lesson" ? "Back to lessons" : "Back to course"}
           </button>
           {confirmExit && <div className={s.exitNotice} role="group" aria-label="Leave unsaved product">
             <p>You have unsaved changes. Leaving now won’t save them.</p>
@@ -220,8 +241,10 @@ export default function TutorialLibrary({
           </> : screen === "guided-product" ? <>
             <h2 id={screenId} className={s.srOnly} tabIndex={-1}>Guided product draft</h2>
             <GuidedProductForm startAtDrafts={openDrafts} onStateChange={setGuideState}/>
-          </> : <>
-            <h2 id={screenId} ref={screenHeading} tabIndex={-1}>All tutorials</h2>
+          </> : screen === "lesson" ?
+            <AcademyCourseLesson key={selection} name={selection} progress={progress[selection]}
+              onProgress={onProgress} headingId={screenId} headingRef={screenHeading} onReturn={backToLessons}/> : <>
+            <h2 id={screenId} ref={screenHeading} tabIndex={-1}>All lessons</h2>
             <label className={s.search}>
               <Search size={19} aria-hidden="true"/>
               <input type="search" placeholder="Search products, orders, bookings…" aria-label="Search tutorials"
@@ -242,7 +265,15 @@ export default function TutorialLibrary({
                 ? <ul className={s.grid}>{matches.map(([name]) => catalogCard(name))}</ul>
                 : <p className={s.empty}>No matching lessons. Try a different search or category.</p>}
             </> : learningPaths.map(path =>
-              <section className={s.path} key={path.title}><h3>{path.title}</h3><p>{path.description}</p><ul className={s.grid}>{path.lessons.map(catalogCard)}</ul></section>)}
+              <details className={s.path} key={path.title} open={openPaths.includes(path.title)} onToggle={event => {
+                const opened = event.currentTarget.open;
+                setOpenPaths(current => opened
+                  ? current.includes(path.title) ? current : [...current, path.title]
+                  : current.includes(path.title) ? current.filter(title => title !== path.title) : current);
+              }}>
+                <summary><span><strong>{path.title}</strong><span>{path.description}</span></span><small>{path.lessons.length} lessons</small></summary>
+                <ul className={s.grid}>{path.lessons.map(catalogCard)}</ul>
+              </details>)}
           </>}
         </section>}
       </div>
